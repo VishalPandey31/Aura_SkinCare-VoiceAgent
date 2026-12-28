@@ -4,7 +4,7 @@ import { AuraLotusLogo } from './AuraArtwork';
 
 export function LoginView({ onSignIn }) {
   const [email, setEmail] = useState('vishal.manager@auraskincare.in');
-  const [password, setPassword] = useState('••••••••••••');
+  const [password, setPassword] = useState('AuraManager@2026');
   const [showPass, setShowPass] = useState(false);
 
   const handleSubmit = (e) => {
