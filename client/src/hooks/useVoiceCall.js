@@ -70,6 +70,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
   const [error, setError] = useState(null);
   const [userSpeaking, setUserSpeaking] = useState(false);
   const [silenceStage, setSilenceStage] = useState(0); // 0=none, 1=checked_in
+  const [audioLevel, setAudioLevel] = useState(0); // 0..1 live visualizer energy
 
   const wsRef = useRef(null);
   const vadRef = useRef(null);
@@ -83,6 +84,11 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
   const silenceTimerRef = useRef(null);
   const silenceStageRef = useRef(0);
   const settingsRef = useRef(settings);
+
+  // Ordered chunk reassembly buffer for parallel TTS synthesis
+  const currentTurnIdRef = useRef(0);
+  const expectedChunkIdxRef = useRef(0);
+  const pendingChunksRef = useRef(new Map());
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -102,7 +108,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     clearSilenceTimer();
     if (!isCallActiveRef.current || isAriaSpeakingRef.current) return;
 
-    // 11s silence -> check in once; another 11s silence -> polite goodbye & end call
     silenceTimerRef.current = setTimeout(() => {
       if (!isCallActiveRef.current || isAriaSpeakingRef.current) return;
       const ws = wsRef.current;
@@ -119,6 +124,8 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
   }, [clearSilenceTimer]);
 
   const stopAllPlayback = useCallback(() => {
+    pendingChunksRef.current.clear();
+    expectedChunkIdxRef.current = 0;
     for (const src of activeSourcesRef.current) {
       try {
         src.onended = null;
@@ -165,7 +172,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
           src.buffer = decoded;
           src.connect(ctx.destination);
 
-          const startAt = Math.max(ctx.currentTime + 0.02, nextPlayTimeRef.current);
+          const startAt = Math.max(ctx.currentTime + 0.015, nextPlayTimeRef.current);
           nextPlayTimeRef.current = startAt + decoded.duration;
           isAriaSpeakingRef.current = true;
           clearSilenceTimer();
@@ -176,6 +183,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
             activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== src);
             if (activeSourcesRef.current.length === 0) {
               isAriaSpeakingRef.current = false;
+              setAudioLevel(0);
               if (isCallActiveRef.current) {
                 setCallState('Listening');
                 if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -195,12 +203,38 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     [clearSilenceTimer, scheduleSilenceTimer]
   );
 
+  const handleOrderedAudioChunk = useCallback(
+    (msg) => {
+      const turnId = msg.turnId ?? 0;
+      const idx = msg.index ?? 0;
+
+      if (turnId > currentTurnIdRef.current) {
+        currentTurnIdRef.current = turnId;
+        expectedChunkIdxRef.current = 0;
+        pendingChunksRef.current.clear();
+      }
+      if (turnId < currentTurnIdRef.current) {
+        return; // Drop stale audio from an interrupted turn
+      }
+
+      pendingChunksRef.current.set(idx, msg.audioBase64);
+      while (pendingChunksRef.current.has(expectedChunkIdxRef.current)) {
+        const nextAudio = pendingChunksRef.current.get(expectedChunkIdxRef.current);
+        pendingChunksRef.current.delete(expectedChunkIdxRef.current);
+        expectedChunkIdxRef.current += 1;
+        enqueueAudioChunk(nextAudio);
+      }
+    },
+    [enqueueAudioChunk]
+  );
+
   const cleanupResources = useCallback(async () => {
     clearSilenceTimer();
     stopAllPlayback();
     isCallActiveRef.current = false;
     setIsCallActive(false);
     setUserSpeaking(false);
+    setAudioLevel(0);
 
     if (vadRef.current) {
       try {
@@ -232,10 +266,12 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     setLastRecord(null);
     silenceStageRef.current = 0;
     setSilenceStage(0);
+    currentTurnIdRef.current = 0;
+    expectedChunkIdxRef.current = 0;
+    pendingChunksRef.current.clear();
     setCallState('Connecting');
 
     try {
-      // Unlock AudioContext inside user gesture
       if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtxRef.current = new AudioCtx();
@@ -244,7 +280,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         await audioCtxRef.current.resume();
       }
 
-      // Initialize Silero VAD locally from /vad/
       const vad = await MicVAD.new({
         model: 'v5',
         baseAssetPath: '/vad/',
@@ -255,10 +290,14 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         minSpeechFrames: 4,
         preSpeechPadFrames: 5,
         onFrameProcessed: (probs, frame) => {
-          // Barge-in protection: require 3 consecutive strong speech frames + real mic energy
-          // so light background noise or speaker echo never cuts Aria off falsely.
+          const rms = computeRms(frame);
+          if (!isAriaSpeakingRef.current) {
+            setAudioLevel(Math.min(1, rms * 10));
+          } else {
+            setAudioLevel(0.45 + (probs.isSpeech * 0.25));
+          }
+
           if (isAriaSpeakingRef.current) {
-            const rms = computeRms(frame);
             if (probs.isSpeech > 0.86 && rms > 0.018) {
               bargeInStreakRef.current += 1;
               if (bargeInStreakRef.current >= 3) {
@@ -283,7 +322,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
           if (!isCallActiveRef.current) return;
           const rms = computeRms(audio);
           if (rms < 0.008 || audio.length < 2400) {
-            // Ignore ultra-quiet micro noises
             scheduleSilenceTimer();
             return;
           }
@@ -343,7 +381,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         } else if (msg.type === 'transcript_entry') {
           setTranscript((prev) => [...prev, msg.entry]);
         } else if (msg.type === 'audio_chunk' && msg.audioBase64) {
-          enqueueAudioChunk(msg.audioBase64);
+          handleOrderedAudioChunk(msg);
         } else if (msg.type === 'tool_used') {
           setToolsUsed((prev) => [
             ...prev,
@@ -363,7 +401,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         } else if (msg.type === 'call_ended' && msg.record) {
           setLastRecord(msg.record);
           onCallCompleted?.(msg.record);
-          // Let goodbye audio finish playing briefly before tearing down VAD/WS
           setTimeout(() => {
             cleanupResources();
           }, isAriaSpeakingRef.current ? 3200 : 250);
@@ -396,7 +433,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
   }, [
     cleanupResources,
     clearSilenceTimer,
-    enqueueAudioChunk,
+    handleOrderedAudioChunk,
     onCallCompleted,
     onN8nLog,
     onOrderUpdated,
@@ -433,6 +470,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     setError,
     userSpeaking,
     silenceStage,
+    audioLevel,
     startCall,
     endCall
   };

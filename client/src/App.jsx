@@ -131,6 +131,18 @@ export default function App() {
     await refreshData();
   }, [refreshData]);
 
+  const handleResolveFollowUp = useCallback(
+    async (callId) => {
+      await fetch(`/api/calls/${encodeURIComponent(callId)}/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: 'Marked resolved in Manager Dashboard' })
+      });
+      await refreshData();
+    },
+    [refreshData]
+  );
+
   const voiceCall = useVoiceCall({
     settings,
     onOrderUpdated: handleOrderUpdated,
@@ -210,6 +222,7 @@ export default function App() {
                 onDismissError={() => voiceCall.setError(null)}
                 userSpeaking={voiceCall.userSpeaking}
                 silenceStage={voiceCall.silenceStage}
+                audioLevel={voiceCall.audioLevel}
                 providers={providers}
                 onStartCall={voiceCall.startCall}
                 onEndCall={voiceCall.endCall}
@@ -240,6 +253,7 @@ export default function App() {
             dashboard={dashboard}
             n8nConfigured={Boolean(providers?.n8n)}
             onTestN8n={handleTestN8n}
+            onResolveFollowUp={handleResolveFollowUp}
           />
         )}
       </main>

@@ -10,7 +10,8 @@ import {
   UserCheck,
   Clock,
   CheckCircle2,
-  X
+  X,
+  Activity
 } from 'lucide-react';
 
 const STATUS_STYLES = {
@@ -20,6 +21,45 @@ const STATUS_STYLES = {
   Thinking: { badge: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500', label: 'Thinking' },
   Speaking: { badge: 'bg-aura-100 text-aura-700 border-aura-200', dot: 'bg-aura-600', label: 'Speaking' }
 };
+
+function AudioVisualizer({ isCallActive, callState, audioLevel, userSpeaking }) {
+  const bars = [0.4, 0.75, 1.0, 0.65, 0.9, 0.55, 0.85, 0.45, 0.7, 0.95, 0.6, 0.5];
+  return (
+    <div className="flex items-center gap-1 h-7 px-2.5 rounded-xl bg-slate-900/5 border border-slate-200/80">
+      <Activity
+        className={`w-3.5 h-3.5 mr-1 ${
+          callState === 'Speaking'
+            ? 'text-aura-600'
+            : userSpeaking
+              ? 'text-emerald-600'
+              : 'text-slate-400'
+        }`}
+      />
+      {bars.map((mult, idx) => {
+        const dynamicHeight = !isCallActive
+          ? 20
+          : callState === 'Speaking'
+            ? Math.min(100, Math.round(30 + ((Math.sin(Date.now() / 120 + idx) + 1) * 35 * mult)))
+            : Math.min(100, Math.max(18, Math.round(audioLevel * 100 * mult)));
+        return (
+          <span
+            key={idx}
+            className={`w-1 rounded-full transition-all duration-75 ${
+              callState === 'Speaking'
+                ? 'bg-aura-600'
+                : userSpeaking
+                  ? 'bg-emerald-500'
+                  : isCallActive
+                    ? 'bg-slate-400'
+                    : 'bg-slate-300'
+            }`}
+            style={{ height: `${dynamicHeight}%` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 export function CallWorkspace({
   callState,
@@ -33,6 +73,7 @@ export function CallWorkspace({
   onDismissError,
   userSpeaking,
   silenceStage,
+  audioLevel,
   providers,
   onStartCall,
   onEndCall
@@ -53,7 +94,7 @@ export function CallWorkspace({
       : [];
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col h-full min-h-[580px]">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col h-full min-h-[600px]">
       {/* Header & Call Controls */}
       <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -96,13 +137,19 @@ export function CallWorkspace({
               {userSpeaking
                 ? 'Voice detected — speak naturally'
                 : silenceStage === 1 && isCallActive
-                  ? 'Checked in once for silence — call will auto-end if silent'
+                  ? 'Checked in once for silence — auto-ending if no reply'
                   : 'Hands-free English, Hindi & Hinglish · Interrupt Aria anytime'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
+          <AudioVisualizer
+            isCallActive={isCallActive}
+            callState={callState}
+            audioLevel={audioLevel}
+            userSpeaking={userSpeaking}
+          />
           {!isCallActive ? (
             <button
               type="button"
@@ -190,15 +237,27 @@ export function CallWorkspace({
                     : 'bg-slate-900 border-slate-900 text-white rounded-tr-sm'
                 }`}
               >
-                <div className="flex items-center gap-2 mb-1 text-[11px]">
+                <div className="flex items-center flex-wrap gap-2 mb-1 text-[11px]">
                   <span className={`font-semibold ${isAria ? 'text-aura-700' : 'text-slate-300'}`}>
                     {isAria ? 'Aria' : 'Customer'}
                   </span>
-                  <span className={isAria ? 'text-slate-400' : 'text-slate-400'}>{timeLabel}</span>
+                  <span className="text-slate-400">{timeLabel}</span>
                   {isAria && typeof entry.responseTimeMs === 'number' && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium"
+                      title={
+                        entry.latency
+                          ? `STT: ${entry.latency.sttMs}ms | LLM 1st token: ${entry.latency.llmFirstTokenMs}ms | TTS 1st chunk: ${entry.latency.ttsFirstChunkMs}ms`
+                          : 'End-of-speech to first audio'
+                      }
+                    >
                       <Clock className="w-2.5 h-2.5" />
                       {(entry.responseTimeMs / 1000).toFixed(2)}s
+                      {entry.latency && (
+                        <span className="text-[10px] text-emerald-600/80 ml-1 hidden sm:inline">
+                          (STT {(entry.latency.sttMs / 1000).toFixed(2)}s · LLM {(entry.latency.llmFirstTokenMs / 1000).toFixed(2)}s · TTS {(entry.latency.ttsFirstChunkMs / 1000).toFixed(2)}s)
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -208,7 +267,6 @@ export function CallWorkspace({
           );
         })}
 
-        {/* Active thinking indicator */}
         {isCallActive && callState === 'Thinking' && (
           <div className="flex justify-start">
             <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-100 text-xs font-medium text-indigo-700">
@@ -218,7 +276,6 @@ export function CallWorkspace({
           </div>
         )}
 
-        {/* Tool Calls Strip */}
         {toolsUsed.length > 0 && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
@@ -248,7 +305,6 @@ export function CallWorkspace({
           </div>
         )}
 
-        {/* Human Handoff Card */}
         {handoff && (
           <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2 shadow-sm">
             <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm">
@@ -272,7 +328,6 @@ export function CallWorkspace({
           </div>
         )}
 
-        {/* Structured Call Record Card right after call ends */}
         {!isCallActive && lastRecord && (
           <div className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -314,7 +369,7 @@ export function CallWorkspace({
       <div className="px-5 py-3 border-t border-slate-100 bg-white rounded-b-2xl flex items-center justify-between text-xs text-slate-500">
         <div className="flex items-center gap-2">
           <Volume2 className="w-3.5 h-3.5 text-slate-400" />
-          <span>Noise-resistant Silero VAD active during call</span>
+          <span>Local Silero VAD v5 · Parallel TTS Streaming</span>
         </div>
         <div>
           {isCallActive ? (
