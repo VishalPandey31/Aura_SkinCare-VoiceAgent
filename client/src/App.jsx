@@ -203,7 +203,7 @@ export default function App() {
     >
       {/* Left Sidebar */}
       <aside
-        className={`w-60 shrink-0 border-r flex flex-col justify-between p-4 hidden md:flex ${
+        className={`w-60 shrink-0 border-r flex flex-col justify-between p-4 hidden md:flex sticky top-0 h-screen ${
           dark ? 'bg-[#0b0e1e] border-white/10' : 'bg-white border-slate-200'
         }`}
       >

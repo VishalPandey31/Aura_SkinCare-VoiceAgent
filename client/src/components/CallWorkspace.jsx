@@ -89,11 +89,14 @@ export function CallWorkspace({
 }) {
   const [fallbackText, setFallbackText] = React.useState('');
   const [showPostCallJson, setShowPostCallJson] = React.useState(false);
-  const bottomRef = useRef(null);
+  const transcriptContainerRef = useRef(null);
   const statusInfo = STATUS_STYLES[callState] || STATUS_STYLES.Idle;
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = transcriptContainerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
   }, [transcript, handoff, lastRecord]);
 
   const missingProviders =
@@ -205,7 +208,10 @@ export function CallWorkspace({
       )}
 
       {/* Live Transcript Area */}
-      <div className={`flex-1 overflow-y-auto p-5 space-y-4 ${dark ? 'bg-[#0b0e1e]/60' : 'bg-slate-50/70'}`}>
+      <div
+        ref={transcriptContainerRef}
+        className={`flex-1 h-[430px] max-h-[520px] overflow-y-auto p-5 space-y-4 ${dark ? 'bg-[#0b0e1e]/60' : 'bg-slate-50/70'}`}
+      >
         {transcript.length === 0 && !isCallActive && !lastRecord && (
           <div className="h-full min-h-[280px] flex flex-col items-center justify-center text-center px-6">
             <div className="w-14 h-14 rounded-2xl bg-violet-600/20 border border-violet-500/30 text-violet-300 flex items-center justify-center mb-3">
@@ -387,8 +393,6 @@ export function CallWorkspace({
             )}
           </div>
         )}
-
-        <div ref={bottomRef} />
       </div>
 
       {/* Footer Audio Bar */}
