@@ -98,14 +98,12 @@ export function attachVoiceSession(ws) {
     });
     if (!synth || signal?.aborted) return;
     const responseTimeMs = startedAtMs ? Date.now() - startedAtMs : null;
-    send({
-      type: 'status',
-      status: 'Speaking'
-    });
+    send({ type: 'status', status: 'Speaking' });
     send({
       type: 'audio_chunk',
       turnId,
       index: 0,
+      isLastChunk: true,
       audioBase64: synth.audioBase64,
       mimeType: synth.mimeType,
       text,
@@ -169,6 +167,7 @@ export function attachVoiceSession(ws) {
     try {
       send({ type: 'status', status: 'Thinking' });
 
+      const sttStartMs = Date.now();
       const audioBuffer = Buffer.from(audioBase64, 'base64');
       const customerText = await transcribeAudio({
         audioBuffer,
@@ -176,6 +175,7 @@ export function attachVoiceSession(ws) {
         languageSetting: settings.language,
         signal
       });
+      const sttMs = Date.now() - sttStartMs;
 
       if (signal.aborted) return;
 
@@ -193,27 +193,32 @@ export function attachVoiceSession(ws) {
       history.push({ role: 'user', content: customerText });
       send({ type: 'transcript_entry', entry: customerEntry });
 
-      // Sequential TTS queue so sentences play in exact order while still synthesizing fast
-      let ttsChain = Promise.resolve();
-      let chunkIndex = 0;
-      let firstChunkSent = false;
-      let firstResponseTimeMs = null;
+      const llmStartMs = Date.now();
+      let llmFirstTokenMs = null;
+      let ttsFirstChunkMs = null;
+      let totalFirstAudioMs = null;
 
-      const enqueueSentence = (sentence) => {
+      // Parallelize Sarvam TTS synthesis per chunk while tagging exact chunk index
+      // so the browser schedules playback strictly in 0, 1, 2... order without serial HTTP waits!
+      const ttsPromises = [];
+      let chunkIndex = 0;
+
+      const enqueueSentenceParallel = (sentence) => {
         const myIndex = chunkIndex++;
-        ttsChain = ttsChain.then(async () => {
-          if (signal.aborted) return;
-          const synth = await synthesizeSpeech({
-            text: sentence,
-            speed: settings.speed,
-            voice: settings.voice,
-            language: settings.language,
-            signal
-          });
+        const ttsReqStart = Date.now();
+        const p = synthesizeSpeech({
+          text: sentence,
+          speed: settings.speed,
+          voice: settings.voice,
+          language: settings.language,
+          signal
+        }).then((synth) => {
           if (!synth || signal.aborted) return;
-          if (!firstChunkSent) {
-            firstChunkSent = true;
-            firstResponseTimeMs = Date.now() - turnStartMs;
+          if (ttsFirstChunkMs === null) {
+            ttsFirstChunkMs = Date.now() - ttsReqStart;
+          }
+          if (totalFirstAudioMs === null) {
+            totalFirstAudioMs = Date.now() - turnStartMs;
             send({ type: 'status', status: 'Speaking' });
           }
           send({
@@ -223,33 +228,49 @@ export function attachVoiceSession(ws) {
             audioBase64: synth.audioBase64,
             mimeType: synth.mimeType,
             text: sentence,
-            responseTimeMs: myIndex === 0 ? firstResponseTimeMs : null
+            responseTimeMs: myIndex === 0 ? totalFirstAudioMs : null
           });
         });
+        ttsPromises.push(p);
       };
 
+      const turnTools = [];
       const fullReply = await generateAriaTurnStream({
         history,
         settings,
         sessionContext,
         signal,
-        onSentence: enqueueSentence,
+        onFirstToken: () => {
+          if (llmFirstTokenMs === null) {
+            llmFirstTokenMs = Date.now() - llmStartMs;
+          }
+        },
+        onSentence: enqueueSentenceParallel,
         onToolEvent: (toolEvt) => {
+          turnTools.push(toolEvt.tool);
           send({ type: 'tool_used', ...toolEvt });
         }
       });
 
-      await ttsChain;
+      await Promise.all(ttsPromises);
       if (signal.aborted) return;
 
-      const totalLatencyMs = firstResponseTimeMs ?? Date.now() - turnStartMs;
+      const totalLatencyMs = totalFirstAudioMs ?? Date.now() - turnStartMs;
+      const latency = {
+        sttMs,
+        llmFirstTokenMs: llmFirstTokenMs ?? Date.now() - llmStartMs,
+        ttsFirstChunkMs: ttsFirstChunkMs ?? 0,
+        totalMs: totalLatencyMs
+      };
 
       if (fullReply) {
         const ariaEntry = {
           role: 'aria',
           text: fullReply,
           timestamp: new Date().toISOString(),
-          responseTimeMs: totalLatencyMs
+          responseTimeMs: totalLatencyMs,
+          latency,
+          toolsTriggered: turnTools
         };
         transcript.push(ariaEntry);
         history.push({ role: 'assistant', content: fullReply });
@@ -259,8 +280,10 @@ export function attachVoiceSession(ws) {
       send({
         type: 'turn_complete',
         turnId,
+        totalChunks: chunkIndex,
         fullText: fullReply,
-        responseTimeMs: totalLatencyMs
+        responseTimeMs: totalLatencyMs,
+        latency
       });
     } catch (err) {
       if (err.name === 'AbortError' || signal.aborted) {
@@ -280,6 +303,13 @@ export function attachVoiceSession(ws) {
       }
     }
   }
+
+  // Heartbeat keepalive so reverse proxies (Render/Railway) don't drop idle WS connections
+  const heartbeat = setInterval(() => {
+    if (ws.readyState === ws.OPEN) {
+      ws.ping();
+    }
+  }, 25000);
 
   ws.on('message', async (raw) => {
     let msg;
@@ -429,6 +459,7 @@ export function attachVoiceSession(ws) {
   });
 
   ws.on('close', () => {
+    clearInterval(heartbeat);
     if (callActive) {
       finalizeCall('connection_closed').catch(() => {});
     }

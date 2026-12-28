@@ -65,9 +65,19 @@ export async function transcribeAudio({ audioBuffer, mimeType = 'audio/wav', lan
   return text;
 }
 
-function extractCompleteSentence(buffer) {
-  // Split cleanly on sentence terminators followed by space/end, avoiding splitting inside "ORD-101." or "₹499."
-  const match = buffer.match(/^([\s\S]{16,}?[.!?।](?:\s+|$))/);
+function extractSpeechChunk(buffer, isFirstChunk) {
+  // For the very first chunk of a turn, allow breaking at a clause boundary (comma/semicolon/dash)
+  // after 18+ chars so TTS starts synthesizing faster and time-to-first-audio drops under ~1.2s.
+  if (isFirstChunk) {
+    const firstMatch = buffer.match(/^([\s\S]{18,}?(?:[.!?।]|[,;—]\s)(?:\s+|$))/);
+    if (firstMatch) {
+      return {
+        sentence: firstMatch[1].trim(),
+        rest: buffer.slice(firstMatch[1].length)
+      };
+    }
+  }
+  const match = buffer.match(/^([\s\S]{14,}?[.!?।](?:\s+|$))/);
   if (match) {
     return {
       sentence: match[1].trim(),
@@ -75,7 +85,7 @@ function extractCompleteSentence(buffer) {
     };
   }
   const newlineIdx = buffer.indexOf('\n');
-  if (newlineIdx >= 16) {
+  if (newlineIdx >= 14) {
     return {
       sentence: buffer.slice(0, newlineIdx).trim(),
       rest: buffer.slice(newlineIdx + 1)
@@ -84,12 +94,12 @@ function extractCompleteSentence(buffer) {
   return null;
 }
 
-async function runSingleGroqStream({ messages, includeTools, signal, onContentChunk }) {
+async function runSingleGroqStream({ messages, includeTools, signal, onContentChunk, onFirstToken }) {
   const model = process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile';
   const body = {
     model,
     messages,
-    temperature: 0.35,
+    temperature: 0.3,
     max_tokens: 450,
     stream: true
   };
@@ -118,6 +128,7 @@ async function runSingleGroqStream({ messages, includeTools, signal, onContentCh
   const decoder = new TextDecoder();
   let sseBuffer = '';
   let fullContent = '';
+  let tokenEmitted = false;
   const toolCallsMap = new Map();
 
   while (true) {
@@ -145,6 +156,10 @@ async function runSingleGroqStream({ messages, includeTools, signal, onContentCh
       if (!delta) continue;
 
       if (typeof delta.content === 'string' && delta.content.length > 0) {
+        if (!tokenEmitted) {
+          tokenEmitted = true;
+          onFirstToken?.();
+        }
         fullContent += delta.content;
         onContentChunk(delta.content);
       }
@@ -182,6 +197,7 @@ export async function generateAriaTurnStream({
   sessionContext,
   onSentence,
   onToolEvent,
+  onFirstToken,
   signal
 }) {
   if (!hasGroqKey()) {
@@ -195,25 +211,27 @@ export async function generateAriaTurnStream({
 
   let sentenceBuffer = '';
   let finalSpokenText = '';
+  let firstChunkDispatched = false;
 
   const pushChunk = (chunk) => {
     sentenceBuffer += chunk;
     let extracted;
-    while ((extracted = extractCompleteSentence(sentenceBuffer)) !== null) {
+    while ((extracted = extractSpeechChunk(sentenceBuffer, !firstChunkDispatched)) !== null) {
       sentenceBuffer = extracted.rest;
       if (extracted.sentence) {
+        firstChunkDispatched = true;
         finalSpokenText += (finalSpokenText ? ' ' : '') + extracted.sentence;
         onSentence(extracted.sentence);
       }
     }
   };
 
-  // Allow up to 3 tool-call rounds (e.g. get_order_details -> cancel_order)
   for (let round = 0; round < 3; round++) {
     const { fullContent, toolCalls } = await runSingleGroqStream({
       messages: workingMessages,
       includeTools: true,
       signal,
+      onFirstToken,
       onContentChunk: pushChunk
     });
 
@@ -252,12 +270,12 @@ export async function generateAriaTurnStream({
       });
     }
 
-    // Continue loop so Aria speaks the result of the tool call
     if (round === 2) {
       const finalPass = await runSingleGroqStream({
         messages: workingMessages,
         includeTools: false,
         signal,
+        onFirstToken,
         onContentChunk: pushChunk
       });
       if (finalPass.fullContent && !sentenceBuffer && !finalSpokenText) {
@@ -276,6 +294,14 @@ export async function generateAriaTurnStream({
 }
 
 export async function generateStructuredCallRecord({ callId, transcript, sessionContext, settings, durationSeconds }) {
+  const ariaLatencies = transcript
+    .filter((t) => t.role === 'aria' && typeof t.responseTimeMs === 'number')
+    .map((t) => t.responseTimeMs);
+  const avgResponseMs =
+    ariaLatencies.length > 0
+      ? Math.round(ariaLatencies.reduce((a, b) => a + b, 0) / ariaLatencies.length)
+      : null;
+
   const fallback = {
     call_id: callId,
     customer_intent: sessionContext.orderCancelled
@@ -310,6 +336,7 @@ export async function generateStructuredCallRecord({ callId, transcript, session
       duration_seconds: durationSeconds,
       created_at: new Date().toISOString(),
       handoff: sessionContext.handoff || null,
+      latency_stats: { avg_response_ms: avgResponseMs },
       transcript
     };
   }
@@ -377,6 +404,7 @@ export async function generateStructuredCallRecord({ callId, transcript, session
       duration_seconds: durationSeconds,
       created_at: new Date().toISOString(),
       handoff: sessionContext.handoff || null,
+      latency_stats: { avg_response_ms: avgResponseMs },
       transcript
     };
   } catch (err) {
@@ -386,6 +414,7 @@ export async function generateStructuredCallRecord({ callId, transcript, session
       duration_seconds: durationSeconds,
       created_at: new Date().toISOString(),
       handoff: sessionContext.handoff || null,
+      latency_stats: { avg_response_ms: avgResponseMs },
       transcript
     };
   }
