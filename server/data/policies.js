@@ -52,10 +52,12 @@ const TONE_DIRECTIVES = {
 };
 
 const LANGUAGE_DIRECTIVES = {
-  'Auto-detect': 'Language=Auto-detect: reply in the exact language/mix of the customer’s latest turn (English, Hindi, or Hinglish).',
+  'Auto-detect':
+    'Language=Auto-detect: Match the customer’s language strictly! If the customer uses Hindi in Devanagari (मेरा, है, क्या), reply in natural Hindi (Devanagari). If the customer uses Hinglish / Hindi words in English letters (e.g., "mera", "kahan", "karna", "hai", "bhai", "batao", "haan", "nahi", "kar do"), you MUST reply in natural Hinglish (e.g., "Aapka order ORD-101 abhi Out for Delivery hai, aaj shaam 6 baje tak aa jayega."), NOT pure English! Only reply in pure English if the customer speaks pure English.',
   English: 'Language=English: always reply in clear Indian English.',
   Hindi: 'Language=Hindi: always reply in natural conversational Hindi (Devanagari script).',
-  Hinglish: 'Language=Hinglish: always reply in natural conversational Hinglish (Romanized Hindi + English mix).'
+  Hinglish:
+    'Language=Hinglish: ALWAYS reply in natural conversational Hinglish (Hindi + English mix written in Roman/Latin letters, e.g., "Bilkul, main aapka order ORD-103 abhi cancel kar deti hoon."). Never reply in pure English when Language=Hinglish.'
 };
 
 const LENGTH_DIRECTIVES = {

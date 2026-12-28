@@ -222,10 +222,13 @@ export default function App() {
                 onDismissError={() => voiceCall.setError(null)}
                 userSpeaking={voiceCall.userSpeaking}
                 silenceStage={voiceCall.silenceStage}
-                audioLevel={voiceCall.audioLevel}
+                micLevel={voiceCall.micLevel}
+                vadProb={voiceCall.vadProb}
                 microphones={voiceCall.microphones}
                 selectedMicId={voiceCall.selectedMicId}
                 onSelectMic={voiceCall.setSelectedMicId}
+                isTestingMic={voiceCall.isTestingMic}
+                onToggleMicTest={voiceCall.toggleMicTest}
                 providers={providers}
                 onStartCall={voiceCall.startCall}
                 onEndCall={voiceCall.endCall}

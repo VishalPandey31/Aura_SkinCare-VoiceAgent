@@ -73,10 +73,13 @@ export function CallWorkspace({
   onDismissError,
   userSpeaking,
   silenceStage,
-  audioLevel,
+  micLevel,
+  vadProb,
   microphones,
   selectedMicId,
   onSelectMic,
+  isTestingMic,
+  onToggleMicTest,
   providers,
   onStartCall,
   onEndCall,
@@ -150,10 +153,10 @@ export function CallWorkspace({
 
         <div className="flex items-center gap-3">
           <AudioVisualizer
-            isCallActive={isCallActive}
+            isCallActive={isCallActive || isTestingMic}
             callState={callState}
-            audioLevel={audioLevel}
-            userSpeaking={userSpeaking}
+            audioLevel={micLevel}
+            userSpeaking={userSpeaking || micLevel > 0.08}
           />
           {!isCallActive ? (
             <button
@@ -398,7 +401,7 @@ export function CallWorkspace({
           </form>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Volume2 className="w-3.5 h-3.5 text-slate-400" />
             {microphones && microphones.length > 0 ? (
               <select
@@ -418,11 +421,26 @@ export function CallWorkspace({
             ) : (
               <span>Local Silero VAD v5 · Parallel TTS Streaming</span>
             )}
+            {!isCallActive && (
+              <button
+                type="button"
+                onClick={onToggleMicTest}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                  isTestingMic
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {isTestingMic ? 'Stop Mic Test' : 'Test Mic'}
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            {isCallActive ? (
-              <span className={audioLevel > 0.04 ? 'text-emerald-700 font-semibold' : 'text-slate-600 font-medium'}>
-                {audioLevel > 0.04 ? 'Audio Input Detected' : 'Mic Live (Listening)'}
+          <div className="flex items-center gap-2 font-mono text-[11px]">
+            {isCallActive || isTestingMic ? (
+              <span className={micLevel > 0.05 ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-medium'}>
+                Mic: {Math.round(micLevel * 100)}%
+                {isCallActive ? ` · VAD: ${Math.round(vadProb * 100)}%` : ''}
+                {micLevel === 0 ? ' (Silent — switch mic if speaking)' : ''}
               </span>
             ) : (
               <span>Browser Mic + Speaker</span>
