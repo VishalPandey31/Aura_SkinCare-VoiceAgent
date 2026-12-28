@@ -1,0 +1,436 @@
+import { DEFAULT_VOICE_SETTINGS } from '../data/policies.js';
+import { nextCallId, saveCallRecord } from '../data/store.js';
+import {
+  generateAriaTurnStream,
+  generateStructuredCallRecord,
+  transcribeAudio
+} from '../services/groqService.js';
+import { dispatchN8nEvent } from '../services/n8nService.js';
+import { synthesizeSpeech } from '../services/sarvamService.js';
+
+function getGreetingText(settings) {
+  const lang = settings.language || 'Auto-detect';
+  const tone = settings.tone || 'Friendly';
+
+  if (lang === 'Hindi') {
+    if (tone === 'Formal') return 'नमस्ते, ऑरा स्किनकेयर सपोर्ट में आपका स्वागत है। मैं आर्या बोल रही हूँ, बताइए मैं आपकी क्या सहायता कर सकती हूँ?';
+    if (tone === 'Empathetic') return 'नमस्ते, मैं आर्या बोल रही हूँ ऑरा स्किनकेयर से। बताइए, आज मैं आपकी किस तरह मदद कर सकती हूँ?';
+    return 'नमस्ते! मैं आर्या हूँ ऑरा स्किनकेयर से। बताइए, आज आपके ऑर्डर में मैं क्या मदद कर सकती हूँ?';
+  }
+  if (lang === 'Hinglish') {
+    if (tone === 'Formal') return 'Namaste, Aura Skincare support mein aapka swagat hai. Main Aria bol rahi hoon, bataiye main aapki kaise help kar sakti hoon?';
+    if (tone === 'Empathetic') return 'Hi, main Aria hoon Aura Skincare se. Aap tension mat lijiye, bataiye aaj main aapki kis tarah help kar sakti hoon?';
+    return 'Hi! Main Aria hoon Aura Skincare se. Bataiye, aaj aapke order mein main kya help kar sakti hoon?';
+  }
+  if (tone === 'Formal') {
+    return 'Good day, and welcome to Aura Skincare customer support. My name is Aria. How may I assist you today?';
+  }
+  if (tone === 'Empathetic') {
+    return 'Hi there, I am Aria with Aura Skincare support. I am here to listen and help with anything you need today.';
+  }
+  return 'Hi! Thanks for calling Aura Skincare, I am Aria. How can I help you today?';
+}
+
+function getSilenceCheckInText(settings) {
+  const lang = settings.language || 'Auto-detect';
+  if (lang === 'Hindi') return 'क्या आप अभी भी कॉल पर हैं? अगर आपको अपने ऑर्डर से जुड़ी कोई मदद चाहिए तो बताइए।';
+  if (lang === 'Hinglish') return 'Kya aap abhi bhi call par hain? Agar aapko apne order ke baare mein kuch poochna ho toh bataiye.';
+  return 'Are you still there? Let me know if you still need any help with your Aura Skincare order.';
+}
+
+function getSilenceGoodbyeText(settings) {
+  const lang = settings.language || 'Auto-detect';
+  if (lang === 'Hindi') return 'कोई जवाब न मिलने के कारण मैं अभी यह कॉल समाप्त कर रही हूँ। कृपया जब चाहें दोबारा संपर्क करें। धन्यवाद!';
+  if (lang === 'Hinglish') return 'Lagta hai aap abhi busy hain, toh main call end kar rahi hoon. Aap kabhi bhi dobara call kar sakte hain. Bye!';
+  return 'Since I did not hear back, I will end the call politely now. Feel free to reach out anytime. Goodbye!';
+}
+
+export function attachVoiceSession(ws) {
+  let callActive = false;
+  let callId = null;
+  let callStartedAt = null;
+  let settings = { ...DEFAULT_VOICE_SETTINGS };
+  let history = [];
+  let transcript = [];
+  let activeTurnAbort = null;
+  let turnCounter = 0;
+
+  let sessionContext = createFreshContext();
+
+  function createFreshContext() {
+    return {
+      toolsUsed: [],
+      customerVerified: false,
+      orderId: null,
+      customerName: null,
+      verifiedOrderIds: new Set(),
+      handedOffToHuman: false,
+      handoff: null,
+      orderCancelled: null,
+      onOrderUpdated: (updatedOrder) => {
+        send({ type: 'order_updated', order: updatedOrder });
+        dispatchN8nEvent('order_cancelled', updatedOrder).then((log) => {
+          send({ type: 'n8n_log', log });
+        });
+      },
+      onHumanHandoff: (handoffPayload) => {
+        send({ type: 'human_handoff', handoff: handoffPayload });
+        dispatchN8nEvent('human_handoff', handoffPayload).then((log) => {
+          send({ type: 'n8n_log', log });
+        });
+      }
+    };
+  }
+
+  function send(payload) {
+    if (ws.readyState === ws.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }
+
+  async function speakTextTurn({ text, turnId, startedAtMs, signal }) {
+    const synth = await synthesizeSpeech({
+      text,
+      speed: settings.speed,
+      voice: settings.voice,
+      language: settings.language,
+      signal
+    });
+    if (!synth || signal?.aborted) return;
+    const responseTimeMs = startedAtMs ? Date.now() - startedAtMs : null;
+    send({
+      type: 'status',
+      status: 'Speaking'
+    });
+    send({
+      type: 'audio_chunk',
+      turnId,
+      index: 0,
+      audioBase64: synth.audioBase64,
+      mimeType: synth.mimeType,
+      text,
+      responseTimeMs
+    });
+    send({
+      type: 'turn_complete',
+      turnId,
+      fullText: text,
+      responseTimeMs
+    });
+  }
+
+  async function finalizeCall(reason = 'user_ended') {
+    if (!callActive) return;
+    callActive = false;
+    if (activeTurnAbort) {
+      activeTurnAbort.abort();
+      activeTurnAbort = null;
+    }
+
+    const durationSeconds = callStartedAt ? Math.max(1, Math.round((Date.now() - callStartedAt) / 1000)) : 0;
+    const currentCallId = callId;
+    const snapshotTranscript = [...transcript];
+    const snapshotCtx = sessionContext;
+    const snapshotSettings = { ...settings };
+
+    send({ type: 'status', status: 'Idle' });
+
+    const record = await generateStructuredCallRecord({
+      callId: currentCallId,
+      transcript: snapshotTranscript,
+      sessionContext: snapshotCtx,
+      settings: snapshotSettings,
+      durationSeconds
+    });
+
+    record.end_reason = reason;
+    saveCallRecord(record);
+    send({ type: 'call_ended', record });
+
+    dispatchN8nEvent('call_completed', record).then((log) => {
+      send({ type: 'n8n_log', log });
+    });
+  }
+
+  async function handleAudioTurn({ audioBase64, mimeType }) {
+    if (!callActive) return;
+
+    if (activeTurnAbort) {
+      activeTurnAbort.abort();
+    }
+    const controller = new AbortController();
+    activeTurnAbort = controller;
+    const { signal } = controller;
+
+    turnCounter += 1;
+    const turnId = turnCounter;
+    const turnStartMs = Date.now();
+
+    try {
+      send({ type: 'status', status: 'Thinking' });
+
+      const audioBuffer = Buffer.from(audioBase64, 'base64');
+      const customerText = await transcribeAudio({
+        audioBuffer,
+        mimeType: mimeType || 'audio/wav',
+        languageSetting: settings.language,
+        signal
+      });
+
+      if (signal.aborted) return;
+
+      if (!customerText) {
+        send({ type: 'status', status: 'Listening' });
+        return;
+      }
+
+      const customerEntry = {
+        role: 'customer',
+        text: customerText,
+        timestamp: new Date().toISOString()
+      };
+      transcript.push(customerEntry);
+      history.push({ role: 'user', content: customerText });
+      send({ type: 'transcript_entry', entry: customerEntry });
+
+      // Sequential TTS queue so sentences play in exact order while still synthesizing fast
+      let ttsChain = Promise.resolve();
+      let chunkIndex = 0;
+      let firstChunkSent = false;
+      let firstResponseTimeMs = null;
+
+      const enqueueSentence = (sentence) => {
+        const myIndex = chunkIndex++;
+        ttsChain = ttsChain.then(async () => {
+          if (signal.aborted) return;
+          const synth = await synthesizeSpeech({
+            text: sentence,
+            speed: settings.speed,
+            voice: settings.voice,
+            language: settings.language,
+            signal
+          });
+          if (!synth || signal.aborted) return;
+          if (!firstChunkSent) {
+            firstChunkSent = true;
+            firstResponseTimeMs = Date.now() - turnStartMs;
+            send({ type: 'status', status: 'Speaking' });
+          }
+          send({
+            type: 'audio_chunk',
+            turnId,
+            index: myIndex,
+            audioBase64: synth.audioBase64,
+            mimeType: synth.mimeType,
+            text: sentence,
+            responseTimeMs: myIndex === 0 ? firstResponseTimeMs : null
+          });
+        });
+      };
+
+      const fullReply = await generateAriaTurnStream({
+        history,
+        settings,
+        sessionContext,
+        signal,
+        onSentence: enqueueSentence,
+        onToolEvent: (toolEvt) => {
+          send({ type: 'tool_used', ...toolEvt });
+        }
+      });
+
+      await ttsChain;
+      if (signal.aborted) return;
+
+      const totalLatencyMs = firstResponseTimeMs ?? Date.now() - turnStartMs;
+
+      if (fullReply) {
+        const ariaEntry = {
+          role: 'aria',
+          text: fullReply,
+          timestamp: new Date().toISOString(),
+          responseTimeMs: totalLatencyMs
+        };
+        transcript.push(ariaEntry);
+        history.push({ role: 'assistant', content: fullReply });
+        send({ type: 'transcript_entry', entry: ariaEntry });
+      }
+
+      send({
+        type: 'turn_complete',
+        turnId,
+        fullText: fullReply,
+        responseTimeMs: totalLatencyMs
+      });
+    } catch (err) {
+      if (err.name === 'AbortError' || signal.aborted) {
+        return;
+      }
+      console.error('[VoiceSession] Turn error:', err);
+      send({
+        type: 'error',
+        message: err.message || 'Voice pipeline error occurred.'
+      });
+      if (callActive) {
+        send({ type: 'status', status: 'Listening' });
+      }
+    } finally {
+      if (activeTurnAbort === controller) {
+        activeTurnAbort = null;
+      }
+    }
+  }
+
+  ws.on('message', async (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'update_settings' && msg.settings) {
+      settings = { ...settings, ...msg.settings };
+      send({ type: 'settings_updated', settings });
+      return;
+    }
+
+    if (msg.type === 'start_call') {
+      if (msg.settings) {
+        settings = { ...settings, ...msg.settings };
+      }
+      callActive = true;
+      callId = nextCallId();
+      callStartedAt = Date.now();
+      history = [];
+      transcript = [];
+      sessionContext = createFreshContext();
+      turnCounter = 0;
+
+      send({ type: 'call_started', callId, settings });
+
+      const greeting = getGreetingText(settings);
+      const entry = {
+        role: 'aria',
+        text: greeting,
+        timestamp: new Date().toISOString(),
+        responseTimeMs: null
+      };
+      transcript.push(entry);
+      history.push({ role: 'assistant', content: greeting });
+      send({ type: 'transcript_entry', entry });
+
+      const controller = new AbortController();
+      activeTurnAbort = controller;
+      try {
+        await speakTextTurn({
+          text: greeting,
+          turnId: ++turnCounter,
+          startedAtMs: Date.now(),
+          signal: controller.signal
+        });
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          send({ type: 'error', message: err.message });
+          send({ type: 'status', status: 'Listening' });
+        }
+      } finally {
+        if (activeTurnAbort === controller) activeTurnAbort = null;
+      }
+      return;
+    }
+
+    if (msg.type === 'audio_turn' && msg.audioBase64) {
+      await handleAudioTurn(msg);
+      return;
+    }
+
+    if (msg.type === 'interrupt') {
+      if (activeTurnAbort) {
+        activeTurnAbort.abort();
+        activeTurnAbort = null;
+      }
+      if (callActive) {
+        send({ type: 'status', status: 'Listening' });
+      }
+      return;
+    }
+
+    if (msg.type === 'playback_finished') {
+      if (callActive && !activeTurnAbort) {
+        send({ type: 'status', status: 'Listening' });
+      }
+      return;
+    }
+
+    if (msg.type === 'silence_checkin') {
+      if (!callActive) return;
+      const text = getSilenceCheckInText(settings);
+      const entry = {
+        role: 'aria',
+        text,
+        timestamp: new Date().toISOString(),
+        responseTimeMs: null
+      };
+      transcript.push(entry);
+      history.push({ role: 'assistant', content: text });
+      send({ type: 'transcript_entry', entry });
+
+      const controller = new AbortController();
+      activeTurnAbort = controller;
+      try {
+        await speakTextTurn({
+          text,
+          turnId: ++turnCounter,
+          startedAtMs: Date.now(),
+          signal: controller.signal
+        });
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          send({ type: 'error', message: err.message });
+        }
+      } finally {
+        if (activeTurnAbort === controller) activeTurnAbort = null;
+      }
+      return;
+    }
+
+    if (msg.type === 'silence_timeout_end') {
+      if (!callActive) return;
+      const goodbye = getSilenceGoodbyeText(settings);
+      const entry = {
+        role: 'aria',
+        text: goodbye,
+        timestamp: new Date().toISOString(),
+        responseTimeMs: null
+      };
+      transcript.push(entry);
+      send({ type: 'transcript_entry', entry });
+
+      const controller = new AbortController();
+      activeTurnAbort = controller;
+      try {
+        await speakTextTurn({
+          text: goodbye,
+          turnId: ++turnCounter,
+          startedAtMs: Date.now(),
+          signal: controller.signal
+        });
+      } catch {
+        // Proceed to end call regardless
+      }
+      await finalizeCall('silence_timeout');
+      return;
+    }
+
+    if (msg.type === 'end_call') {
+      await finalizeCall('user_ended');
+    }
+  });
+
+  ws.on('close', () => {
+    if (callActive) {
+      finalizeCall('connection_closed').catch(() => {});
+    }
+  });
+}

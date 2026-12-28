@@ -1,0 +1,228 @@
+{
+  "name": "Aura Skincare - Aria Voice Agent Post-Call & Handoff Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aura-skincare-aria",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Aria Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "aura-skincare-aria"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "human_handoff",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Human Handoff"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "order_cancelled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Order Cancelled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "call_completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Call Completed"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "route-event",
+      "name": "Route Aria Event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body || {};\nconst handoff = payload.data || {};\nreturn [{\n  json: {\n    ticket_priority: 'HIGH',\n    brand: 'Aura Skincare',\n    customer: handoff.customer || 'Unverified Caller',\n    order_id: handoff.order_id || 'N/A',\n    reason: handoff.reason || 'Escalated from Aria',\n    summary: handoff.summary || '',\n    escalated_at: payload.sent_at || new Date().toISOString()\n  }\n}];"
+      },
+      "id": "format-handoff",
+      "name": "Format Escalation Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body || {};\nconst order = payload.data || {};\nreturn [{\n  json: {\n    action: 'ORDER_CANCELLED',\n    order_id: order.orderId,\n    customer: order.customer,\n    item: order.item,\n    value_inr: order.value,\n    payment_method: order.paymentMethod,\n    cancelled_at: payload.sent_at || new Date().toISOString()\n  }\n}];"
+      },
+      "id": "format-cancellation",
+      "name": "Format Cancellation Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body || {};\nconst call = payload.data || {};\nreturn [{\n  json: {\n    call_id: call.call_id,\n    intent: call.customer_intent,\n    order_id: call.order_id,\n    verified: call.customer_verified,\n    resolution_status: call.resolution_status,\n    language: call.language,\n    sentiment: call.customer_sentiment,\n    tools_used: (call.tools_used || []).join(', '),\n    summary: call.call_summary,\n    logged_at: payload.sent_at || new Date().toISOString()\n  }\n}];"
+      },
+      "id": "format-call-log",
+      "name": "Format Call Record Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 460]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"ok\": true,\n  \"received_event\": \"{{ $('Aria Event Webhook').item.json.body.event }}\",\n  \"processed_at\": \"{{ $now }}\"\n}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Acknowledge to Aria Server",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1040, 300]
+    }
+  ],
+  "connections": {
+    "Aria Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route Aria Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Aria Event": {
+      "main": [
+        [
+          {
+            "node": "Format Escalation Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Cancellation Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Call Record Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge to Aria Server",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Escalation Ticket": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge to Aria Server",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Cancellation Alert": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge to Aria Server",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Call Record Row": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge to Aria Server",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
