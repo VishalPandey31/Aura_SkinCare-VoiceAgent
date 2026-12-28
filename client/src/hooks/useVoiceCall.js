@@ -246,6 +246,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
 
       // Initialize Silero VAD locally from /vad/
       const vad = await MicVAD.new({
+        model: 'v5',
         baseAssetPath: '/vad/',
         onnxWASMBasePath: '/vad/',
         positiveSpeechThreshold: 0.72,
@@ -253,11 +254,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         redemptionFrames: 10,
         minSpeechFrames: 4,
         preSpeechPadFrames: 5,
-        additionalAudioConstraints: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
         onFrameProcessed: (probs, frame) => {
           // Barge-in protection: require 3 consecutive strong speech frames + real mic energy
           // so light background noise or speaker echo never cuts Aria off falsely.
