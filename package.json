@@ -8,7 +8,8 @@
     "dev": "concurrently -k -n SERVER,CLIENT -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build",
     "start": "npm --prefix server start",
-    "test": "node server/tests/tools.test.js"
+    "test": "node server/tests/tools.test.js",
+    "eval": "node server/tests/guardrails.eval.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
