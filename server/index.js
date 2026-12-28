@@ -132,8 +132,14 @@ app.get('/api/calls', (_req, res) => {
   res.json({ calls: getCalls() });
 });
 
-app.get('/api/calls/export.csv', (_req, res) => {
-  const calls = getCalls();
+app.get('/api/calls/export.csv', (req, res) => {
+  const statusFilter = String(req.query.status || 'ALL').toUpperCase();
+  const calls = getCalls().filter((c) => {
+    if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'RESOLVED') return c.resolution_status === 'RESOLVED';
+    if (statusFilter === 'HANDED_OFF') return c.handed_off_to_human || c.resolution_status === 'HANDED_OFF';
+    return c.resolution_status !== 'RESOLVED' && !c.handed_off_to_human;
+  });
   const headers = [
     'call_id',
     'created_at',
@@ -167,9 +173,14 @@ app.get('/api/calls/export.csv', (_req, res) => {
       .map(escapeCsv)
       .join(',')
   );
+  const filename =
+    statusFilter === 'ALL'
+      ? 'aura-skincare-calls.csv'
+      : `aura-skincare-calls-${statusFilter.toLowerCase()}.csv`;
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="aura-skincare-calls.csv"');
-  res.send([headers.join(','), ...rows].join('\n'));
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  // Include UTF-8 BOM so Microsoft Excel renders Hindi/Devanagari and ₹ symbols cleanly
+  res.send('\uFEFF' + [headers.join(','), ...rows].join('\n'));
 });
 
 app.get('/api/calls/:callId', (req, res) => {

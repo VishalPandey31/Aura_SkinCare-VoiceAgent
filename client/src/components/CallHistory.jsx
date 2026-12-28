@@ -83,12 +83,12 @@ export function CallHistory({ calls, orders = [], initialSelectedId, dark = true
               <option value="UNRESOLVED">Unresolved</option>
             </select>
             <a
-              href="/api/calls/export.csv"
-              download="aura-skincare-calls.csv"
+              href={`/api/calls/export.csv?status=${encodeURIComponent(statusFilter)}`}
+              download={`aura-skincare-calls-${statusFilter.toLowerCase()}.csv`}
               className={`p-2 rounded-xl border transition ${
                 dark ? 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-700'
               }`}
-              title="Download CSV"
+              title="Download filtered calls CSV"
             >
               <Download className="w-4 h-4" />
             </a>
