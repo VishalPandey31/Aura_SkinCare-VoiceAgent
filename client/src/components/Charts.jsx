@@ -1,71 +1,93 @@
 import React from 'react';
+import { AuraLotusLogo } from './AuraArtwork';
 
-export function CallTrendsChart({ calls = [], dark = true }) {
-  const slots = ['12AM', '6AM', '12PM', '6PM', '12AM'];
-  // Group calls into 5 smooth time buckets (or show clean baseline + real calls)
-  const buckets = [
-    { label: '12AM', total: 0, resolved: 0 },
-    { label: '6AM', total: 0, resolved: 0 },
-    { label: '12PM', total: 0, resolved: 0 },
-    { label: '6PM', total: 0, resolved: 0 },
-    { label: '12AM', total: 0, resolved: 0 }
-  ];
+export function MiniSparkline({ data = [2, 4, 3, 6, 5, 8], color = '#8b5cf6', id = 'kpi' }) {
+  const max = Math.max(1, ...data);
+  const min = Math.min(...data);
+  const span = Math.max(1, max - min);
+  const w = 140;
+  const h = 34;
+
+  const pts = data.map((v, i) => {
+    const x = (i / Math.max(1, data.length - 1)) * w;
+    const y = h - 4 - ((v - min) / span) * (h - 10);
+    return [x, y];
+  });
+
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const cx = (x0 + x1) / 2;
+    d += ` C ${cx.toFixed(1)} ${y0.toFixed(1)}, ${cx.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  const area = `${d} L ${w} ${h} L 0 ${h} Z`;
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-7 overflow-visible pointer-events-none">
+      <defs>
+        <linearGradient id={`kpi-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#kpi-grad-${id})`} />
+      <path d={d} fill="none" stroke={color} strokeWidth="2" strokeOpacity="0.65" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function CallTrendsChart({ calls = [] }) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const buckets = days.map((label) => ({ label, total: 0 }));
 
   for (const c of calls) {
     const d = c.created_at ? new Date(c.created_at) : new Date();
-    const hr = d.getHours();
-    const bIdx = hr < 5 ? 0 : hr < 11 ? 1 : hr < 16 ? 2 : hr < 21 ? 3 : 4;
-    buckets[bIdx].total += 1;
-    if (c.resolution_status === 'RESOLVED') {
-      buckets[bIdx].resolved += 1;
-    }
+    const jsDay = d.getDay();
+    const monIdx = jsDay === 0 ? 6 : jsDay - 1;
+    buckets[monIdx].total += 1;
   }
 
-  const maxVal = Math.max(4, ...buckets.map((b) => b.total));
-  const W = 500;
+  const maxVal = Math.max(5, ...buckets.map((b) => b.total));
+  const W = 480;
   const H = 175;
   const padL = 32;
   const padR = 16;
-  const padT = 22;
+  const padT = 26;
   const padB = 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const toPoints = (key) =>
-    buckets.map((b, i) => {
-      const x = padL + (i / (buckets.length - 1)) * plotW;
-      const y = padT + plotH - (b[key] / maxVal) * plotH;
-      return [x, y, b[key]];
-    });
+  const pts = buckets.map((b, i) => {
+    const x = padL + (i / (buckets.length - 1)) * plotW;
+    const y = padT + plotH - (b.total / maxVal) * plotH;
+    return [x, y, b.total, b.label];
+  });
 
-  const smoothPath = (pts) => {
-    if (pts.length === 0) return '';
-    let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x0, y0] = pts[i];
-      const [x1, y1] = pts[i + 1];
-      const cx = (x0 + x1) / 2;
-      d += ` C ${cx.toFixed(1)} ${y0.toFixed(1)}, ${cx.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-    }
-    return d;
-  };
+  let pathD = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const cx = (x0 + x1) / 2;
+    pathD += ` C ${cx.toFixed(1)} ${y0.toFixed(1)}, ${cx.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  const areaD = `${pathD} L ${W - padR} ${padT + plotH} L ${padL} ${padT + plotH} Z`;
 
-  const totalPts = toPoints('total');
-  const resolvedPts = toPoints('resolved');
   const peakIdx = buckets.reduce((best, b, i) => (b.total >= buckets[best].total ? i : best), 0);
-  const peakPt = totalPts[peakIdx];
+  const peakPt = pts[peakIdx];
   const yTicks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-44 select-none">
       <defs>
-        <linearGradient id="aura-trend-violet" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+        <linearGradient id="plum-line-grad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#a855f7" />
+          <stop offset="55%" stopColor="#ec4899" />
+          <stop offset="100%" stopColor="#f59e0b" />
         </linearGradient>
-        <linearGradient id="aura-trend-gold" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#f2c98a" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#f2c98a" stopOpacity="0" />
+        <linearGradient id="plum-area-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d946ef" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#d946ef" stopOpacity="0.02" />
         </linearGradient>
       </defs>
 
@@ -73,52 +95,42 @@ export function CallTrendsChart({ calls = [], dark = true }) {
         const y = padT + plotH - (val / maxVal) * plotH;
         return (
           <g key={i}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={W - padR}
-              y2={y}
-              stroke={dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'}
-              strokeDasharray="3 4"
-            />
-            <text x={padL - 8} y={y + 3.5} textAnchor="end" fontSize="9.5" fill={dark ? '#94a3b8' : '#64748b'}>
+            <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 4" />
+            <text x={padL - 8} y={y + 3.5} textAnchor="end" fontSize="9.5" fill="#9e8da8">
               {val}
             </text>
           </g>
         );
       })}
 
-      <path
-        d={`${smoothPath(totalPts)} L ${W - padR} ${padT + plotH} L ${padL} ${padT + plotH} Z`}
-        fill="url(#aura-trend-violet)"
-      />
-      <path
-        d={`${smoothPath(resolvedPts)} L ${W - padR} ${padT + plotH} L ${padL} ${padT + plotH} Z`}
-        fill="url(#aura-trend-gold)"
-      />
+      <path d={areaD} fill="url(#plum-area-grad)" />
+      <path d={pathD} fill="none" stroke="url(#plum-line-grad)" strokeWidth="2.6" strokeLinecap="round" />
 
-      <path d={smoothPath(totalPts)} fill="none" stroke="#8b5cf6" strokeWidth="2.4" />
-      <path d={smoothPath(resolvedPts)} fill="none" stroke="#f2c98a" strokeWidth="2.2" />
+      {pts.map((p, idx) => (
+        <g key={idx}>
+          <circle cx={p[0]} cy={p[1]} r="3.5" fill="#fde6b2" stroke="#9333ea" strokeWidth="1.5" />
+          <text x={p[0]} y={H - 6} textAnchor="middle" fontSize="9.5" fill="#9e8da8">
+            {p[3]}
+          </text>
+        </g>
+      ))}
 
-      {/* Peak Highlight Tooltip Pill */}
       {calls.length > 0 && (
         <g>
-          <line
-            x1={peakPt[0]}
-            y1={peakPt[1]}
-            x2={peakPt[0]}
-            y2={padT + plotH}
-            stroke="#f2c98a"
-            strokeOpacity="0.35"
-            strokeDasharray="3 3"
+          <rect
+            x={Math.min(W - 88, Math.max(padL, peakPt[0] - 36))}
+            y={Math.max(2, peakPt[1] - 26)}
+            width="72"
+            height="20"
+            rx="7"
+            fill="#2b1734"
+            stroke="rgba(243,203,137,0.4)"
           />
-          <circle cx={peakPt[0]} cy={peakPt[1]} r="4.5" fill="#f2c98a" stroke="#120e24" strokeWidth="2" />
-          <rect x={peakPt[0] - 26} y={Math.max(2, peakPt[1] - 23)} width="52" height="17" rx="6" fill="#231c3f" stroke="rgba(242,201,138,0.4)" />
           <text
-            x={peakPt[0]}
-            y={Math.max(13, peakPt[1] - 12)}
+            x={Math.min(W - 52, Math.max(padL + 36, peakPt[0]))}
+            y={Math.max(15, peakPt[1] - 13)}
             textAnchor="middle"
-            fontSize="9"
+            fontSize="9.5"
             fontWeight="600"
             fill="#fde9c9"
           >
@@ -126,22 +138,13 @@ export function CallTrendsChart({ calls = [], dark = true }) {
           </text>
         </g>
       )}
-
-      {slots.map((lbl, i) => {
-        const x = padL + (i / (slots.length - 1)) * plotW;
-        return (
-          <text key={i} x={x} y={H - 6} textAnchor="middle" fontSize="9.5" fill={dark ? '#94a3b8' : '#64748b'}>
-            {lbl}
-          </text>
-        );
-      })}
     </svg>
   );
 }
 
-const DONUT_COLORS = ['#8b5cf6', '#e8b873', '#38bdf8', '#94a3b8'];
+const DONUT_COLORS = ['#9333ea', '#f472b6', '#fbbf24', '#fb923c'];
 
-export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true }) {
+export function IssuesDonutChart({ topReasons = [], totalCalls = 0 }) {
   const items =
     topReasons.length > 0
       ? topReasons.slice(0, 4)
@@ -153,12 +156,9 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
         ];
 
   const sum = items.reduce((a, b) => a + b.count, 0);
-  const r = 44;
+  const r = 42;
   const c = 2 * Math.PI * r;
   let offset = 0;
-
-  const topItem = items[0];
-  const topPct = sum > 0 ? Math.round((topItem.count / sum) * 100) : 0;
 
   const formatLabel = (raw) =>
     raw
@@ -170,14 +170,7 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
     <div className="flex items-center gap-4">
       <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
         <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-          <circle
-            cx="60"
-            cy="60"
-            r={r}
-            fill="none"
-            stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}
-            strokeWidth="15"
-          />
+          <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="15" />
           {sum > 0 &&
             items.map((item, idx) => {
               const frac = item.count / sum;
@@ -199,10 +192,8 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
               return seg;
             })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className={`text-lg font-bold leading-none ${dark ? 'text-white' : 'text-slate-900'}`}>
-            {totalCalls > 0 ? `${topPct}%` : '0%'}
-          </span>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          <AuraLotusLogo className="w-7 h-7" />
         </div>
       </div>
 
@@ -216,11 +207,9 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
                 />
-                <span className={`truncate ${dark ? 'text-slate-300' : 'text-slate-700'}`}>
-                  {formatLabel(item.intent)}
-                </span>
+                <span className="truncate text-slate-200">{formatLabel(item.intent)}</span>
               </div>
-              <span className={`font-semibold tabular-nums ${dark ? 'text-white' : 'text-slate-900'}`}>{pct}%</span>
+              <span className="font-semibold tabular-nums text-[#fde9c9]">{pct}%</span>
             </div>
           );
         })}
@@ -229,7 +218,7 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
   );
 }
 
-export function ResolutionDonut({ rate = 0, dark = true }) {
+export function ResolutionDonut({ rate = 0 }) {
   const r = 46;
   const c = 2 * Math.PI * r;
   const dash = (Math.min(100, Math.max(0, rate)) / 100) * c;
@@ -240,17 +229,10 @@ export function ResolutionDonut({ rate = 0, dark = true }) {
         <defs>
           <linearGradient id="res-ring" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#34d399" />
-            <stop offset="100%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#f2c98a" />
           </linearGradient>
         </defs>
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          fill="none"
-          stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}
-          strokeWidth="14"
-        />
+        <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="14" />
         <circle
           cx="60"
           cy="60"
@@ -263,13 +245,13 @@ export function ResolutionDonut({ rate = 0, dark = true }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-2xl font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>{rate}%</span>
+        <span className="text-2xl font-bold text-white">{rate}%</span>
       </div>
     </div>
   );
 }
 
-export function IssueDistributionBars({ topReasons = [], totalCalls = 0, dark = true }) {
+export function IssueDistributionBars({ topReasons = [], totalCalls = 0 }) {
   const items =
     topReasons.length > 0
       ? topReasons.slice(0, 4)
@@ -294,12 +276,10 @@ export function IssueDistributionBars({ topReasons = [], totalCalls = 0, dark = 
         const barHeight = Math.max(14, pct);
         return (
           <div key={item.intent} className="flex flex-col items-center h-full justify-end gap-1.5">
-            <span className={`text-[11px] font-semibold ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
-              {pct}%
-            </span>
+            <span className="text-[11px] font-semibold text-[#fde9c9]">{pct}%</span>
             <div className="w-full max-w-[38px] flex-1 flex items-end">
               <div
-                className="w-full rounded-t-xl bg-gradient-to-b from-violet-500 via-purple-500 to-[#f2c98a] transition-all duration-500"
+                className="w-full rounded-t-xl bg-gradient-to-b from-fuchsia-500 via-purple-500 to-[#f2c98a] transition-all duration-500"
                 style={{ height: `${barHeight}%` }}
               />
             </div>

@@ -1,24 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Home,
-  Bot,
+  AudioLines,
   History,
   BarChart3,
+  Sliders,
   Settings,
   Bell,
-  Calendar,
   Search,
   Sun,
   Moon,
-  LogOut
+  LogOut,
+  ChevronDown
 } from 'lucide-react';
 import { useVoiceCall } from './hooks/useVoiceCall';
-import { AuraLotusLogo } from './components/AuraArtwork';
+import { AuraLotusLogo, BeautyTechIllustration, PeachHeaderPalaceArt } from './components/AuraArtwork';
 import { LoginView } from './components/LoginView';
 import { DashboardHome } from './components/DashboardHome';
 import { LiveAgentView } from './components/LiveAgentView';
 import { CallHistory } from './components/CallHistory';
 import { ManagerDashboard } from './components/ManagerDashboard';
+import { ControlPanel } from './components/ControlPanel';
 import { SettingsView } from './components/SettingsView';
 
 const SETTINGS_STORAGE_KEY = 'aura_voice_settings_v1';
@@ -47,9 +49,8 @@ export default function App() {
     () => typeof window !== 'undefined' && window.location.search.includes('view=login')
   );
   const [manager, setManager] = useState({ name: 'Vishal Pandey', role: 'Manager' });
-  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | live | history | analytics | settings
-  const [dark, setDark] = useState(true);
-  const [timeframe, setTimeframe] = useState('Last 24 Hours');
+  const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | live | history | analytics | voice | settings
+  const [darkMode, setDarkMode] = useState(false); // Default: Warm Blush-Silk Peach + Deep Plum Velvet!
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCallId, setSelectedCallId] = useState(null);
   const [settings, setSettings] = useState(loadSavedSettings);
@@ -197,9 +198,10 @@ export default function App() {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home },
-    { id: 'live', label: 'Live Agent', icon: Bot },
+    { id: 'live', label: 'Live Agent', icon: AudioLines },
     { id: 'history', label: 'Call History', icon: History, badge: calls.length || null },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'voice', label: 'Voice Control', icon: Sliders },
     { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
@@ -211,35 +213,34 @@ export default function App() {
   const systemOnline = providers ? providers.groq && providers.sarvam : true;
 
   return (
-    <div className={`min-h-screen flex transition-colors ${dark ? 'bg-[#080612] text-white' : 'bg-slate-100 text-slate-900'}`}>
-      {/* Left Sidebar matching Reference Image 1 & 3 */}
-      <aside
-        className={`w-60 shrink-0 border-r flex flex-col justify-between p-4 hidden md:flex sticky top-0 h-screen relative overflow-hidden ${
-          dark ? 'bg-[#0e0a1d] border-white/10' : 'bg-white border-slate-200'
-        }`}
-      >
-        {/* Ambient golden/violet glow at sidebar bottom */}
-        {dark && (
-          <svg
-            viewBox="0 0 240 120"
-            className="absolute bottom-24 left-0 right-0 w-full opacity-20 text-[#e8b873] pointer-events-none"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M0 120V92H20V72L30 58L40 72V92H64V76C64 52 88 42 98 28C108 42 132 52 132 76V92H160V64L172 50L184 64V92H208V76L220 64L232 76V92H240V120H0Z" />
-          </svg>
-        )}
+    <div
+      className={`min-h-screen flex transition-colors ${
+        darkMode
+          ? 'bg-[#0e0714] text-white'
+          : 'bg-gradient-to-br from-[#faeae1] via-[#f6dfd3] to-[#f0d1c2] text-[#1c1022]'
+      }`}
+    >
+      {/* Left Sidebar: Deep Velvet Plum */}
+      <aside className="w-60 shrink-0 bg-gradient-to-b from-[#1a0d22] via-[#150a1c] to-[#110817] text-white border-r border-white/10 flex flex-col justify-between p-4 hidden md:flex sticky top-0 h-screen relative overflow-hidden">
+        {/* Ambient radial violet & gold glow */}
+        <div className="absolute -top-12 -left-12 w-48 h-48 rounded-full bg-purple-700/20 blur-2xl pointer-events-none" />
 
-        <div className="space-y-6 relative z-10">
-          {/* Gold Lotus + Aura Branding */}
-          <div className="flex flex-col items-center text-center pt-1 pb-2 border-b border-white/10">
+        <div className="space-y-5 relative z-10">
+          {/* Aura Skincare Brand Header */}
+          <div className="flex flex-col items-center text-center pt-1 pb-3 border-b border-white/10">
             <AuraLotusLogo className="w-11 h-11" />
-            <div className="text-xl font-serif font-semibold text-[#fde9c9] leading-none mt-1">Aura</div>
-            <div className="text-[10px] tracking-widest uppercase text-slate-400 mt-1">AI Voice Agent</div>
+            <div
+              className="text-2xl font-bold text-[#fde9c9] leading-none mt-1"
+              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+            >
+              Aura
+            </div>
+            <div className="text-[11px] text-[#e8b873] tracking-widest uppercase mt-0.5">Skincare ✨</div>
+            <div className="text-[10px] text-slate-400 mt-1">Glow with Confidence ✨</div>
           </div>
 
-          {/* Nav Links (Active pill = Champagne Gold!) */}
-          <nav className="space-y-1.5">
+          {/* Navigation Links */}
+          <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -250,22 +251,16 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                     active
-                      ? 'bg-gradient-to-r from-[#f3cb89] to-[#dfad6b] text-[#1a1325] font-semibold shadow-lg shadow-amber-500/15'
-                      : dark
-                        ? 'text-slate-300 hover:text-white hover:bg-white/5'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      ? 'bg-gradient-to-r from-[#5a354b]/90 via-[#3f2239] to-[#291529] text-[#fde9c9] border border-[#f3cb89]/35 shadow-lg shadow-black/30'
+                      : 'text-slate-300/85 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4" />
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#f3cb89]' : 'text-slate-400'}`} />
                     {item.label}
                   </span>
                   {item.badge ? (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                        active ? 'bg-[#1a1325]/20 text-[#1a1325]' : 'bg-violet-500/20 text-violet-300'
-                      }`}
-                    >
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-violet-500/25 text-violet-200">
                       {item.badge}
                     </span>
                   ) : null}
@@ -275,164 +270,162 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom Manager Card + Logout */}
+        {/* Bottom Fine-Line Beauty Illustration + Manager Profile */}
         <div className="space-y-2.5 relative z-10">
-          <div
-            className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
-              dark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#f3cb89] to-violet-600 text-[#1a1325] font-bold flex items-center justify-center text-xs shrink-0">
-              VP
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold truncate">{manager.name}</div>
-              <div className="text-[11px] text-slate-400">{manager.role}</div>
+          <div className="relative rounded-2xl overflow-hidden">
+            <BeautyTechIllustration className="w-full h-32" />
+            <div
+              className="absolute inset-0 flex flex-col items-end justify-center pr-3 text-right pointer-events-none"
+              style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+            >
+              <span className="text-sm italic text-[#fde9c9]/90 leading-tight">
+                Where Beauty
+                <br />
+                Meets Technology
+              </span>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowLogin(true)}
-            className={`w-full py-2 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 transition ${
-              dark
-                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-300'
-                : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Logout
-          </button>
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#f3cb89] to-purple-600 text-[#1a0d22] font-bold flex items-center justify-center text-xs shrink-0">
+                VP
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold truncate text-white">{manager.name}</div>
+                <div className="text-[10px] text-emerald-400 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  {manager.role} · Online
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLogin(true)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[#f3cb89] hover:bg-white/10 transition"
+              title="Logout / View Login Page"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header
-          className={`px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 ${
-            dark ? 'bg-[#0e0a1d]/85 border-white/10' : 'bg-white border-slate-200'
-          }`}
-        >
-          {/* Search Bar */}
-          <div className="relative flex-1 max-w-md min-w-[200px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search orders, customers, call IDs..."
-              className={`w-full pl-9 pr-12 py-1.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#e8b873] ${
-                dark
-                  ? 'bg-[#151129] border-white/10 text-slate-200 placeholder:text-slate-500'
-                  : 'bg-slate-50 border-slate-200 text-slate-800'
-              }`}
-            />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 border border-white/10 px-1.5 py-0.5 rounded">
-              ⌘ K
-            </span>
-          </div>
+      <div className="flex-1 flex flex-col min-w-0 relative">
+        {/* Top Atmospheric Header */}
+        <header className="relative px-5 pt-4 pb-3 overflow-hidden">
+          {!darkMode && <PeachHeaderPalaceArt />}
 
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-2 text-xs font-medium px-3 py-1 rounded-full border ${
-                systemOnline
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                  : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${systemOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              {systemOnline ? 'System Online' : 'Check API Keys'}
-            </span>
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+            {/* Floating Dark Plum Search Pill */}
+            <div className="relative flex-1 max-w-md min-w-[200px]">
+              <Search className="w-4 h-4 text-slate-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search calls, orders, or customers..."
+                className="w-full pl-10 pr-12 py-2 rounded-xl bg-[#20122a]/90 border border-white/15 text-xs text-white placeholder:text-slate-300/75 shadow-md focus:outline-none focus:ring-2 focus:ring-[#e8b873]"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-300/80 bg-white/10 px-1.5 py-0.5 rounded">
+                ⌘ K
+              </span>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              className={`relative p-2 rounded-xl border transition ${
-                dark ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}
-              title="Notifications & Open Follow-ups"
-            >
-              <Bell className="w-4 h-4" />
-              {dashboard.followUpCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                  {dashboard.followUpCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDark((d) => !d)}
-              className={`p-2 rounded-xl border transition ${
-                dark ? 'bg-white/5 border-white/10 hover:bg-white/10 text-[#f3cb89]' : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}
-              title="Toggle Light / Dark theme"
-            >
-              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {/* Mobile Nav */}
-          <div className="flex md:hidden items-center gap-1 w-full overflow-x-auto pt-1">
-            {navItems.map((item) => (
+            <div className="flex items-center gap-2.5">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
-                  activeTab === item.id ? 'bg-[#f3cb89] text-[#1a1325]' : 'text-slate-400'
-                }`}
+                onClick={() => setActiveTab('analytics')}
+                className="relative p-2 rounded-full bg-[#20122a]/90 border border-white/15 text-white hover:bg-[#2d1a3b] shadow transition"
+                title="Open Escalations & n8n Logs"
               >
-                {item.label}
+                <Bell className="w-4 h-4" />
+                {dashboard.followUpCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {dashboard.followUpCount}
+                  </span>
+                )}
               </button>
-            ))}
-          </div>
-        </header>
 
-        {/* Page Body */}
-        <main className="flex-1 p-5 space-y-5 overflow-y-auto">
-          {activeTab === 'dashboard' && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h1 className="text-xl font-bold tracking-tight">Welcome back, Vishal! 👋</h1>
-                  <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    Let&apos;s make customer support smarter with Aura ✨
-                  </p>
-                </div>
-                <div
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${
-                    dark ? 'bg-[#120e24] border-white/10 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
+              <button
+                type="button"
+                onClick={() => setDarkMode((d) => !d)}
+                className="p-2 rounded-full bg-[#20122a]/90 border border-white/15 text-[#f3cb89] hover:bg-[#2d1a3b] shadow transition"
+                title="Toggle Peach Silk / Midnight Dark Canvas"
+              >
+                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#20122a]/90 border border-[#f3cb89]/30 text-xs text-[#fde9c9] shadow">
+                <span className={`w-2 h-2 rounded-full ${systemOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                <span className="font-medium">Aura Skincare</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </div>
+            </div>
+
+            {/* Mobile Nav */}
+            <div className="flex md:hidden items-center gap-1 w-full overflow-x-auto pt-2">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
+                    activeTab === item.id ? 'bg-[#1a0d22] text-[#fde9c9]' : 'bg-white/60 text-[#1c1022]'
                   }`}
                 >
-                  <Calendar className="w-3.5 h-3.5 text-[#f3cb89]" />
-                  <select
-                    value={timeframe}
-                    onChange={(e) => setTimeframe(e.target.value)}
-                    className="bg-transparent focus:outline-none cursor-pointer"
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Greeting Banner */}
+          {activeTab === 'dashboard' && (
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 mt-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-full bg-[#1a0d22] border-2 border-[#f3cb89]/70 flex items-center justify-center shadow-lg shrink-0">
+                  <AuraLotusLogo className="w-7 h-7" />
+                </div>
+                <div>
+                  <h1
+                    className={`text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1c1022]'}`}
+                    style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
                   >
-                    <option value="Last 24 Hours" className="text-slate-900">Last 24 Hours</option>
-                    <option value="Last 7 Days" className="text-slate-900">Last 7 Days</option>
-                    <option value="All Time" className="text-slate-900">All Time</option>
-                  </select>
+                    Good Morning, Vishal! 👋
+                  </h1>
+                  <p className={`text-xs ${darkMode ? 'text-slate-300' : 'text-[#5b475f]'}`}>
+                    Here&apos;s what&apos;s happening with your AI Voice Agent today.
+                  </p>
                 </div>
               </div>
 
-              <DashboardHome
-                dashboard={dashboard}
-                calls={visibleCalls}
-                orders={orders}
-                settings={settings}
-                voices={voices}
-                isCallActive={voiceCall.isCallActive}
-                onSettingsChange={handleSettingsChange}
-                onResetSettings={handleResetSettings}
-                onOpenCallDetail={handleOpenCallDetail}
-                onNavigate={setActiveTab}
-                dark={dark}
-              />
-            </>
+              <div
+                className={`hidden sm:block text-right italic text-lg leading-tight pr-4 ${
+                  darkMode ? 'text-[#fde9c9]/80' : 'text-[#553848]'
+                }`}
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+              >
+                Smart Support.
+                <br />
+                Happier Customers.
+              </div>
+            </div>
+          )}
+        </header>
+
+        {/* Page Body */}
+        <main className="flex-1 px-5 pb-6 pt-2 space-y-5 overflow-y-auto relative z-10">
+          {activeTab === 'dashboard' && (
+            <DashboardHome
+              dashboard={dashboard}
+              calls={visibleCalls}
+              orders={orders}
+              voiceCall={voiceCall}
+              onOpenCallDetail={handleOpenCallDetail}
+              onNavigate={setActiveTab}
+            />
           )}
 
           {activeTab === 'live' && (
@@ -467,7 +460,7 @@ export default function App() {
               onEndCall={voiceCall.endCall}
               onSendTextTurn={voiceCall.sendTextTurn}
               onBackToDashboard={() => setActiveTab('dashboard')}
-              dark={dark}
+              dark={true}
             />
           )}
 
@@ -476,7 +469,7 @@ export default function App() {
               calls={visibleCalls}
               orders={orders}
               initialSelectedId={selectedCallId}
-              dark={dark}
+              dark={true}
             />
           )}
 
@@ -487,8 +480,54 @@ export default function App() {
               n8nConfigured={Boolean(providers?.n8n)}
               onTestN8n={handleTestN8n}
               onResolveFollowUp={handleResolveFollowUp}
-              dark={dark}
+              dark={true}
             />
+          )}
+
+          {activeTab === 'voice' && (
+            <div className="space-y-4">
+              <ControlPanel
+                settings={settings}
+                voices={voices}
+                onChange={handleSettingsChange}
+                onReset={handleResetSettings}
+                isCallActive={voiceCall.isCallActive}
+                dark={true}
+              />
+              <LiveAgentView
+                callState={voiceCall.callState}
+                isCallActive={voiceCall.isCallActive}
+                callId={voiceCall.callId}
+                callSeconds={voiceCall.callSeconds}
+                isMuted={voiceCall.isMuted}
+                onToggleMute={voiceCall.toggleMute}
+                isOnHold={voiceCall.isOnHold}
+                onToggleHold={voiceCall.toggleHold}
+                transcript={voiceCall.transcript}
+                toolsUsed={voiceCall.toolsUsed}
+                verifiedOrder={voiceCall.verifiedOrder}
+                handoff={voiceCall.handoff}
+                lastRecord={voiceCall.lastRecord}
+                error={voiceCall.error}
+                onDismissError={() => voiceCall.setError(null)}
+                userSpeaking={voiceCall.userSpeaking}
+                silenceStage={voiceCall.silenceStage}
+                micLevel={voiceCall.micLevel}
+                vadProb={voiceCall.vadProb}
+                microphones={voiceCall.microphones}
+                selectedMicId={voiceCall.selectedMicId}
+                onSelectMic={voiceCall.setSelectedMicId}
+                isTestingMic={voiceCall.isTestingMic}
+                onToggleMicTest={voiceCall.toggleMicTest}
+                orders={orders}
+                onResetDemoData={handleResetDemoData}
+                onStartCall={voiceCall.startCall}
+                onEndCall={voiceCall.endCall}
+                onSendTextTurn={voiceCall.sendTextTurn}
+                onBackToDashboard={() => setActiveTab('dashboard')}
+                dark={true}
+              />
+            </div>
           )}
 
           {activeTab === 'settings' && (
@@ -504,7 +543,7 @@ export default function App() {
               onResetSettings={handleResetSettings}
               onResetDemoData={handleResetDemoData}
               onTestN8n={handleTestN8n}
-              dark={dark}
+              dark={true}
             />
           )}
         </main>

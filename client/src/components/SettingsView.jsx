@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { User, Building2, Workflow, Sliders, Check, RotateCcw, Loader2, ShieldAlert, Database } from 'lucide-react';
-import { AriaBotAvatar } from './AuraArtwork';
 import { ControlPanel } from './ControlPanel';
 
 const STATUS_BADGE = {
@@ -130,8 +129,12 @@ export function SettingsView({
               <h3 className="text-sm font-semibold">Agent Profile</h3>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-gradient-to-br from-violet-600/30 to-indigo-900/40 border border-violet-400/40 flex items-center justify-center">
-                    <AriaBotAvatar className="w-12 h-12" />
+                  <div className="w-16 h-16 rounded-full p-[2px] bg-gradient-to-tr from-[#f3cb89] to-violet-500">
+                    <img
+                      src="/images/aria-portrait.jpg"
+                      alt="Aria"
+                      className="w-full h-full rounded-full object-cover object-top"
+                    />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">

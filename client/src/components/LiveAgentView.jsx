@@ -22,7 +22,7 @@ import {
   Code2,
   CheckCircle2
 } from 'lucide-react';
-import { AriaBotAvatar, RoyalArchBackdrop } from './AuraArtwork';
+import { RoyalArchBackdrop } from './AuraArtwork';
 
 function formatTimer(sec) {
   const h = String(Math.floor(sec / 3600)).padStart(2, '0');
@@ -154,14 +154,18 @@ export function LiveAgentView({
             </div>
           </div>
 
-          {/* Center Robot Stage */}
+          {/* Center Portrait Stage */}
           <div className="relative z-10 flex flex-col items-center justify-center my-4">
             <div className="relative">
               {isCallActive && !isOnHold && (
-                <span className="absolute -inset-3 rounded-full bg-violet-500/25 animate-pulse-ring" />
+                <span className="absolute -inset-3 rounded-full bg-fuchsia-500/25 animate-pulse-ring" />
               )}
-              <div className="w-32 h-32 rounded-full bg-gradient-to-b from-violet-500/25 to-indigo-900/40 border border-violet-400/40 flex items-center justify-center shadow-2xl shadow-violet-700/30">
-                <AriaBotAvatar className="w-24 h-24" speaking={callState === 'Speaking'} />
+              <div className="w-32 h-32 rounded-full p-[3px] bg-gradient-to-tr from-[#f3cb89] via-fuchsia-500 to-violet-500 shadow-2xl shadow-purple-700/40">
+                <img
+                  src="/images/aria-portrait.jpg"
+                  alt="Aria AI Support Agent"
+                  className="w-full h-full rounded-full object-cover object-top"
+                />
               </div>
             </div>
 
