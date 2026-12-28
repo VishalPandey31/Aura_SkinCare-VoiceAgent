@@ -10,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import { AURA_POLICIES, DEFAULT_VOICE_SETTINGS } from './data/policies.js';
 import {
   addN8nLog,
+  clearN8nLogs,
   getCallById,
   getCalls,
   getN8nLogs,
@@ -254,6 +255,10 @@ app.get('/api/n8n/logs', (_req, res) => {
     configured: isN8nConfigured(),
     logs: getN8nLogs()
   });
+});
+
+app.delete('/api/n8n/logs', (_req, res) => {
+  res.json({ ok: true, logs: clearN8nLogs() });
 });
 
 app.post('/api/n8n/test', async (_req, res) => {

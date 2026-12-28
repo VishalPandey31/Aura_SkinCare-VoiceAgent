@@ -45,12 +45,16 @@ export async function dispatchN8nEvent(eventType, payload) {
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
+      const cleanSummary =
+        response.status === 404 && errText.includes('not registered')
+          ? 'n8n workflow is not Published/Active yet — open n8n Cloud and click Publish.'
+          : `n8n returned ${response.status}: ${errText.slice(0, 120)}`;
       return addN8nLog({
         event: eventType,
         status: 'failed',
         httpStatus: response.status,
         latencyMs,
-        summary: `n8n returned ${response.status}: ${errText.slice(0, 120)}`
+        summary: cleanSummary
       });
     }
 

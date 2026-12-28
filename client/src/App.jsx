@@ -155,6 +155,11 @@ export default function App() {
     await refreshData();
   }, [refreshData]);
 
+  const handleClearN8nLogs = useCallback(async () => {
+    await fetch('/api/n8n/logs', { method: 'DELETE' });
+    await refreshData();
+  }, [refreshData]);
+
   const handleResolveFollowUp = useCallback(
     async (callId) => {
       await fetch(`/api/calls/${encodeURIComponent(callId)}/resolve`, {
@@ -479,6 +484,7 @@ export default function App() {
               calls={calls}
               n8nConfigured={Boolean(providers?.n8n)}
               onTestN8n={handleTestN8n}
+              onClearN8nLogs={handleClearN8nLogs}
               onResolveFollowUp={handleResolveFollowUp}
               dark={true}
             />

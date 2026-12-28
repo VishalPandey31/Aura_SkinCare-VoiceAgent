@@ -381,3 +381,9 @@ export function addN8nLog(entry) {
 export function getN8nLogs() {
   return state.n8nLogs;
 }
+
+export function clearN8nLogs() {
+  state.n8nLogs = [];
+  persist();
+  return [];
+}

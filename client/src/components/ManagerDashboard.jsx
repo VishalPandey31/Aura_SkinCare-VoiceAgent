@@ -13,7 +13,15 @@ import {
 } from 'lucide-react';
 import { ResolutionDonut, IssueDistributionBars } from './Charts';
 
-export function ManagerDashboard({ dashboard, calls = [], n8nConfigured, onTestN8n, onResolveFollowUp, dark = true }) {
+export function ManagerDashboard({
+  dashboard,
+  calls = [],
+  n8nConfigured,
+  onTestN8n,
+  onClearN8nLogs,
+  onResolveFollowUp,
+  dark = true
+}) {
   const [range, setRange] = useState('30D');
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [resolvingId, setResolvingId] = useState(null);
@@ -196,15 +204,26 @@ export function ManagerDashboard({ dashboard, calls = [], n8nConfigured, onTestN
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleTest}
-              disabled={testingWebhook}
-              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-xl border transition ${boxCls}`}
-            >
-              {testingWebhook ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              Test n8n Webhook
-            </button>
+            <div className="flex items-center gap-2">
+              {dashboard.n8nLogs?.length > 0 && onClearN8nLogs && (
+                <button
+                  type="button"
+                  onClick={onClearN8nLogs}
+                  className={`text-xs font-medium px-3 py-1.5 rounded-xl border transition ${boxCls}`}
+                >
+                  Clear Logs
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleTest}
+                disabled={testingWebhook}
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-xl border transition ${boxCls}`}
+              >
+                {testingWebhook ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                Test n8n Webhook
+              </button>
+            </div>
           </div>
 
           {(!dashboard.n8nLogs || dashboard.n8nLogs.length === 0) ? (
