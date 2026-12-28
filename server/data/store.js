@@ -384,6 +384,6 @@ export function getN8nLogs() {
 
 export function clearN8nLogs() {
   state.n8nLogs = [];
-  persist();
+  persistLocal();
   return [];
 }
