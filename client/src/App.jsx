@@ -223,9 +223,13 @@ export default function App() {
                 userSpeaking={voiceCall.userSpeaking}
                 silenceStage={voiceCall.silenceStage}
                 audioLevel={voiceCall.audioLevel}
+                microphones={voiceCall.microphones}
+                selectedMicId={voiceCall.selectedMicId}
+                onSelectMic={voiceCall.setSelectedMicId}
                 providers={providers}
                 onStartCall={voiceCall.startCall}
                 onEndCall={voiceCall.endCall}
+                onSendTextTurn={voiceCall.sendTextTurn}
               />
             </div>
 

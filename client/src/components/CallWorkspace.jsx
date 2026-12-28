@@ -74,10 +74,15 @@ export function CallWorkspace({
   userSpeaking,
   silenceStage,
   audioLevel,
+  microphones,
+  selectedMicId,
+  onSelectMic,
   providers,
   onStartCall,
-  onEndCall
+  onEndCall,
+  onSendTextTurn
 }) {
+  const [fallbackText, setFallbackText] = React.useState('');
   const bottomRef = useRef(null);
   const statusInfo = STATUS_STYLES[callState] || STATUS_STYLES.Idle;
 
@@ -365,18 +370,64 @@ export function CallWorkspace({
         <div ref={bottomRef} />
       </div>
 
-      {/* Footer Audio Bar */}
-      <div className="px-5 py-3 border-t border-slate-100 bg-white rounded-b-2xl flex items-center justify-between text-xs text-slate-500">
-        <div className="flex items-center gap-2">
-          <Volume2 className="w-3.5 h-3.5 text-slate-400" />
-          <span>Local Silero VAD v5 · Parallel TTS Streaming</span>
-        </div>
-        <div>
-          {isCallActive ? (
-            <span className="text-emerald-700 font-medium">Mic Live</span>
-          ) : (
-            <span>Browser Mic + Speaker</span>
-          )}
+      {/* Footer Audio Bar + Mic Selector + Optional Quick Message */}
+      <div className="px-5 py-3 border-t border-slate-100 bg-white rounded-b-2xl space-y-2.5">
+        {isCallActive && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!fallbackText.trim()) return;
+              onSendTextTurn(fallbackText);
+              setFallbackText('');
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={fallbackText}
+              onChange={(e) => setFallbackText(e.target.value)}
+              placeholder="Voice-first call active — or type here if testing without mic..."
+              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-aura-500"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition"
+            >
+              Send
+            </button>
+          </form>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <Volume2 className="w-3.5 h-3.5 text-slate-400" />
+            {microphones && microphones.length > 0 ? (
+              <select
+                value={selectedMicId}
+                onChange={(e) => onSelectMic(e.target.value)}
+                disabled={isCallActive}
+                className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 max-w-[230px] truncate disabled:opacity-60"
+                title="Select microphone device"
+              >
+                <option value="">Default Microphone</option>
+                {microphones.map((m, idx) => (
+                  <option key={m.deviceId || idx} value={m.deviceId}>
+                    {m.label || `Microphone ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>Local Silero VAD v5 · Parallel TTS Streaming</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {isCallActive ? (
+              <span className={audioLevel > 0.04 ? 'text-emerald-700 font-semibold' : 'text-slate-600 font-medium'}>
+                {audioLevel > 0.04 ? 'Audio Input Detected' : 'Mic Live (Listening)'}
+              </span>
+            ) : (
+              <span>Browser Mic + Speaker</span>
+            )}
+          </div>
         </div>
       </div>
     </div>

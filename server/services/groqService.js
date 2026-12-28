@@ -39,11 +39,13 @@ export async function transcribeAudio({ audioBuffer, mimeType = 'audio/wav', lan
   formData.append('temperature', '0');
   formData.append(
     'prompt',
-    'Aura Skincare support call. Order IDs like ORD-101, ORD-102, ORD-103, ORD-104, ORD-105, ORD-106. Customer names Priya, Rahul, Ananya, Karan, Sneha, Imran. Languages: English, Hindi, Hinglish.'
+    'Aura Skincare support call. Namaste, mera order ORD-101, ORD-102, ORD-103, ORD-104, ORD-105, ORD-106 check karna hai, cancel kar do. Priya, Rahul, Ananya, Karan, Sneha, Imran. English, Hindi, Hinglish.'
   );
 
   if (languageSetting === 'English') {
     formData.append('language', 'en');
+  } else if (languageSetting === 'Hindi') {
+    formData.append('language', 'hi');
   }
 
   const blob = new Blob([audioBuffer], { type: mimeType });

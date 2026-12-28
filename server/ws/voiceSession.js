@@ -23,12 +23,12 @@ function getGreetingText(settings) {
     return 'Hi! Main Aria hoon Aura Skincare se. Bataiye, aaj aapke order mein main kya help kar sakti hoon?';
   }
   if (tone === 'Formal') {
-    return 'Good day, and welcome to Aura Skincare customer support. My name is Aria. How may I assist you today?';
+    return 'Good day, and welcome to Aura Skincare customer support. I am Aria, and you may speak in English, Hindi, or Hinglish. How may I assist you today?';
   }
   if (tone === 'Empathetic') {
-    return 'Hi there, I am Aria with Aura Skincare support. I am here to listen and help with anything you need today.';
+    return 'Hi there, I am Aria with Aura Skincare support. Please feel free to speak in English, Hindi, or Hinglish. How can I help you today?';
   }
-  return 'Hi! Thanks for calling Aura Skincare, I am Aria. How can I help you today?';
+  return 'Hi! Thanks for calling Aura Skincare, I am Aria. Speak to me in English, Hindi, or Hinglish — how can I help you today?';
 }
 
 function getSilenceCheckInText(settings) {
@@ -176,6 +176,7 @@ export function attachVoiceSession(ws) {
         signal
       });
       const sttMs = Date.now() - sttStartMs;
+      console.log(`[VoiceSession ${callId}] Audio ${audioBuffer.length}B -> STT (${sttMs}ms): "${customerText}"`);
 
       if (signal.aborted) return;
 
@@ -372,6 +373,103 @@ export function attachVoiceSession(ws) {
 
     if (msg.type === 'audio_turn' && msg.audioBase64) {
       await handleAudioTurn(msg);
+      return;
+    }
+
+    if (msg.type === 'text_turn' && msg.text) {
+      if (!callActive) return;
+      if (activeTurnAbort) activeTurnAbort.abort();
+      const controller = new AbortController();
+      activeTurnAbort = controller;
+      const { signal } = controller;
+      const turnId = ++turnCounter;
+      const turnStartMs = Date.now();
+      const customerText = String(msg.text).trim();
+      if (!customerText) return;
+
+      const customerEntry = { role: 'customer', text: customerText, timestamp: new Date().toISOString() };
+      transcript.push(customerEntry);
+      history.push({ role: 'user', content: customerText });
+      send({ type: 'transcript_entry', entry: customerEntry });
+      send({ type: 'status', status: 'Thinking' });
+
+      try {
+        const llmStartMs = Date.now();
+        let llmFirstTokenMs = null;
+        let ttsFirstChunkMs = null;
+        let totalFirstAudioMs = null;
+        const ttsPromises = [];
+        let chunkIndex = 0;
+
+        const fullReply = await generateAriaTurnStream({
+          history,
+          settings,
+          sessionContext,
+          signal,
+          onFirstToken: () => {
+            if (llmFirstTokenMs === null) llmFirstTokenMs = Date.now() - llmStartMs;
+          },
+          onSentence: (sentence) => {
+            const myIndex = chunkIndex++;
+            const ttsReqStart = Date.now();
+            const p = synthesizeSpeech({
+              text: sentence,
+              speed: settings.speed,
+              voice: settings.voice,
+              language: settings.language,
+              signal
+            }).then((synth) => {
+              if (!synth || signal.aborted) return;
+              if (ttsFirstChunkMs === null) ttsFirstChunkMs = Date.now() - ttsReqStart;
+              if (totalFirstAudioMs === null) {
+                totalFirstAudioMs = Date.now() - turnStartMs;
+                send({ type: 'status', status: 'Speaking' });
+              }
+              send({
+                type: 'audio_chunk',
+                turnId,
+                index: myIndex,
+                audioBase64: synth.audioBase64,
+                mimeType: synth.mimeType,
+                text: sentence,
+                responseTimeMs: myIndex === 0 ? totalFirstAudioMs : null
+              });
+            });
+            ttsPromises.push(p);
+          },
+          onToolEvent: (toolEvt) => send({ type: 'tool_used', ...toolEvt })
+        });
+        await Promise.all(ttsPromises);
+        if (signal.aborted) return;
+
+        const totalLatencyMs = totalFirstAudioMs ?? Date.now() - turnStartMs;
+        const latency = {
+          sttMs: 0,
+          llmFirstTokenMs: llmFirstTokenMs ?? Date.now() - llmStartMs,
+          ttsFirstChunkMs: ttsFirstChunkMs ?? 0,
+          totalMs: totalLatencyMs
+        };
+        if (fullReply) {
+          const ariaEntry = {
+            role: 'aria',
+            text: fullReply,
+            timestamp: new Date().toISOString(),
+            responseTimeMs: totalLatencyMs,
+            latency
+          };
+          transcript.push(ariaEntry);
+          history.push({ role: 'assistant', content: fullReply });
+          send({ type: 'transcript_entry', entry: ariaEntry });
+        }
+        send({ type: 'turn_complete', turnId, totalChunks: chunkIndex, fullText: fullReply, responseTimeMs: totalLatencyMs, latency });
+      } catch (err) {
+        if (err.name !== 'AbortError' && !signal.aborted) {
+          send({ type: 'error', message: err.message || 'Turn failed.' });
+          send({ type: 'status', status: 'Listening' });
+        }
+      } finally {
+        if (activeTurnAbort === controller) activeTurnAbort = null;
+      }
       return;
     }
 
