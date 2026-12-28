@@ -7,19 +7,19 @@ import {
   Settings,
   Bell,
   Calendar,
-  ChevronDown,
+  Search,
   Sun,
   Moon,
-  Sparkles
+  LogOut
 } from 'lucide-react';
 import { useVoiceCall } from './hooks/useVoiceCall';
+import { AuraLotusLogo } from './components/AuraArtwork';
+import { LoginView } from './components/LoginView';
 import { DashboardHome } from './components/DashboardHome';
-import { LiveAgentCard } from './components/LiveAgentCard';
-import { ControlPanel } from './components/ControlPanel';
-import { CallWorkspace } from './components/CallWorkspace';
-import { TestHelper } from './components/TestHelper';
+import { LiveAgentView } from './components/LiveAgentView';
 import { CallHistory } from './components/CallHistory';
 import { ManagerDashboard } from './components/ManagerDashboard';
+import { SettingsView } from './components/SettingsView';
 
 const SETTINGS_STORAGE_KEY = 'aura_voice_settings_v1';
 
@@ -43,9 +43,14 @@ function loadSavedSettings() {
 }
 
 export default function App() {
+  const [showLogin, setShowLogin] = useState(
+    () => typeof window !== 'undefined' && window.location.search.includes('view=login')
+  );
+  const [manager, setManager] = useState({ name: 'Vishal Pandey', role: 'Manager' });
   const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | live | history | analytics | settings
   const [dark, setDark] = useState(true);
-  const [timeframe, setTimeframe] = useState('Last 7 Days');
+  const [timeframe, setTimeframe] = useState('Last 24 Hours');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedCallId, setSelectedCallId] = useState(null);
   const [settings, setSettings] = useState(loadSavedSettings);
   const [providers, setProviders] = useState(null);
@@ -58,6 +63,7 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [calls, setCalls] = useState([]);
   const [dashboard, setDashboard] = useState({
+    storage: 'local_json',
     totalCalls: 0,
     resolvedCount: 0,
     resolvedRate: 0,
@@ -167,6 +173,28 @@ export default function App() {
     onN8nLog: handleN8nLog
   });
 
+  if (showLogin) {
+    return (
+      <LoginView
+        onSignIn={(userInfo) => {
+          setManager(userInfo);
+          setShowLogin(false);
+        }}
+      />
+    );
+  }
+
+  const q = searchQuery.trim().toLowerCase();
+  const visibleCalls = q
+    ? calls.filter(
+        (c) =>
+          (c.call_id || '').toLowerCase().includes(q) ||
+          (c.order_id || '').toLowerCase().includes(q) ||
+          (c.customer_intent || '').toLowerCase().includes(q) ||
+          (c.call_summary || '').toLowerCase().includes(q)
+      )
+    : calls;
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home },
     { id: 'live', label: 'Live Agent', icon: Bot },
@@ -180,47 +208,38 @@ export default function App() {
     setActiveTab('history');
   };
 
-  const pageTitle =
-    activeTab === 'dashboard'
-      ? { title: 'Manager Dashboard', sub: 'Monitor calls, track performance and manage your AI voice agent' }
-      : activeTab === 'live'
-        ? { title: 'Live AI Agent', sub: 'Hands-free voice conversation, live transcript, and sample order testing' }
-        : activeTab === 'history'
-          ? { title: 'Call History', sub: 'Browse structured call records, tool actions, and timestamped transcripts' }
-          : activeTab === 'analytics'
-            ? { title: 'Analytics & Escalations', sub: 'Resolution share, top intents, follow-up queue, and n8n webhook sync' }
-            : { title: 'Settings & Demo Data', sub: 'Sample Aura Skincare orders, brand policies, and voice defaults' };
-
   const systemOnline = providers ? providers.groq && providers.sarvam : true;
 
   return (
-    <div
-      className={`min-h-screen flex transition-colors ${
-        dark
-          ? 'bg-[#070914] text-white'
-          : 'bg-slate-100 text-slate-900'
-      }`}
-    >
-      {/* Left Sidebar */}
+    <div className={`min-h-screen flex transition-colors ${dark ? 'bg-[#080612] text-white' : 'bg-slate-100 text-slate-900'}`}>
+      {/* Left Sidebar matching Reference Image 1 & 3 */}
       <aside
-        className={`w-60 shrink-0 border-r flex flex-col justify-between p-4 hidden md:flex sticky top-0 h-screen ${
-          dark ? 'bg-[#0b0e1e] border-white/10' : 'bg-white border-slate-200'
+        className={`w-60 shrink-0 border-r flex flex-col justify-between p-4 hidden md:flex sticky top-0 h-screen relative overflow-hidden ${
+          dark ? 'bg-[#0e0a1d] border-white/10' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="space-y-6">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-3 px-2 pt-1">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center text-white shadow-lg shadow-violet-600/30">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-sm font-bold leading-tight">Aura Skincare</div>
-              <div className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>AI Voice Support</div>
-            </div>
+        {/* Ambient golden/violet glow at sidebar bottom */}
+        {dark && (
+          <svg
+            viewBox="0 0 240 120"
+            className="absolute bottom-24 left-0 right-0 w-full opacity-20 text-[#e8b873] pointer-events-none"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M0 120V92H20V72L30 58L40 72V92H64V76C64 52 88 42 98 28C108 42 132 52 132 76V92H160V64L172 50L184 64V92H208V76L220 64L232 76V92H240V120H0Z" />
+          </svg>
+        )}
+
+        <div className="space-y-6 relative z-10">
+          {/* Gold Lotus + Aura Branding */}
+          <div className="flex flex-col items-center text-center pt-1 pb-2 border-b border-white/10">
+            <AuraLotusLogo className="w-11 h-11" />
+            <div className="text-xl font-serif font-semibold text-[#fde9c9] leading-none mt-1">Aura</div>
+            <div className="text-[10px] tracking-widest uppercase text-slate-400 mt-1">AI Voice Agent</div>
           </div>
 
-          {/* Nav Links */}
-          <nav className="space-y-1">
+          {/* Nav Links (Active pill = Champagne Gold!) */}
+          <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -229,11 +248,11 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition ${
+                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                     active
-                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-600/25'
+                      ? 'bg-gradient-to-r from-[#f3cb89] to-[#dfad6b] text-[#1a1325] font-semibold shadow-lg shadow-amber-500/15'
                       : dark
-                        ? 'text-slate-400 hover:text-white hover:bg-white/5'
+                        ? 'text-slate-300 hover:text-white hover:bg-white/5'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
@@ -244,7 +263,7 @@ export default function App() {
                   {item.badge ? (
                     <span
                       className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                        active ? 'bg-white/20 text-white' : 'bg-violet-500/20 text-violet-300'
+                        active ? 'bg-[#1a1325]/20 text-[#1a1325]' : 'bg-violet-500/20 text-violet-300'
                       }`}
                     >
                       {item.badge}
@@ -256,54 +275,65 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom Sidebar: Powered by Aria + Theme Switch */}
-        <div className="space-y-4">
+        {/* Bottom Manager Card + Logout */}
+        <div className="space-y-2.5 relative z-10">
           <div
-            className={`rounded-2xl border p-3.5 text-center space-y-1 ${
-              dark
-                ? 'bg-gradient-to-b from-violet-600/15 to-indigo-900/10 border-violet-500/20'
-                : 'bg-violet-50 border-violet-200'
+            className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+              dark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'
             }`}
           >
-            <div className="text-[10px] uppercase tracking-wider text-slate-400">Powered by</div>
-            <div className="text-sm font-bold text-violet-400 flex items-center justify-center gap-1.5">
-              <Bot className="w-4 h-4" />
-              Aria
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#f3cb89] to-violet-600 text-[#1a1325] font-bold flex items-center justify-center text-xs shrink-0">
+              VP
             </div>
-            <div className="text-[11px] text-slate-400">Your AI Voice Agent</div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">{manager.name}</div>
+              <div className="text-[11px] text-slate-400">{manager.role}</div>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between px-2">
-            <span className="text-xs text-slate-400 flex items-center gap-1.5">
-              <Sun className="w-3.5 h-3.5" /> / <Moon className="w-3.5 h-3.5" />
-            </span>
-            <button
-              type="button"
-              onClick={() => setDark((d) => !d)}
-              className={`w-11 h-6 rounded-full p-0.5 transition ${
-                dark ? 'bg-violet-600' : 'bg-slate-300'
-              }`}
-              aria-label="Toggle dark mode"
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                  dark ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowLogin(true)}
+            className={`w-full py-2 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 transition ${
+              dark
+                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-300'
+                : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Logout
+          </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
         <header
           className={`px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 ${
-            dark ? 'bg-[#0b0e1e]/80 border-white/10' : 'bg-white border-slate-200'
+            dark ? 'bg-[#0e0a1d]/85 border-white/10' : 'bg-white border-slate-200'
           }`}
         >
-          <div className="flex items-center gap-3">
+          {/* Search Bar */}
+          <div className="relative flex-1 max-w-md min-w-[200px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search orders, customers, call IDs..."
+              className={`w-full pl-9 pr-12 py-1.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#e8b873] ${
+                dark
+                  ? 'bg-[#151129] border-white/10 text-slate-200 placeholder:text-slate-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            />
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 border border-white/10 px-1.5 py-0.5 rounded">
+              ⌘ K
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
             <span
               className={`inline-flex items-center gap-2 text-xs font-medium px-3 py-1 rounded-full border ${
                 systemOnline
@@ -314,31 +344,14 @@ export default function App() {
               <span className={`w-2 h-2 rounded-full ${systemOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
               {systemOnline ? 'System Online' : 'Check API Keys'}
             </span>
-            {/* Mobile nav switcher */}
-            <div className="flex md:hidden items-center gap-1">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-medium ${
-                    activeTab === item.id ? 'bg-violet-600 text-white' : 'text-slate-400'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setActiveTab('analytics')}
               className={`relative p-2 rounded-xl border transition ${
                 dark ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
               }`}
-              title="Open Escalations & n8n Notifications"
+              title="Notifications & Open Follow-ups"
             >
               <Bell className="w-4 h-4" />
               {dashboard.followUpCount > 0 && (
@@ -348,148 +361,129 @@ export default function App() {
               )}
             </button>
 
-            <div
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs ${
-                dark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'
+            <button
+              type="button"
+              onClick={() => setDark((d) => !d)}
+              className={`p-2 rounded-xl border transition ${
+                dark ? 'bg-white/5 border-white/10 hover:bg-white/10 text-[#f3cb89]' : 'bg-slate-50 border-slate-200 text-slate-700'
               }`}
+              title="Toggle Light / Dark theme"
             >
-              <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white font-bold flex items-center justify-center text-[11px]">
-                V
-              </span>
-              <span className="font-medium hidden sm:inline">Support Manager</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </div>
+              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {/* Mobile Nav */}
+          <div className="flex md:hidden items-center gap-1 w-full overflow-x-auto pt-1">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
+                  activeTab === item.id ? 'bg-[#f3cb89] text-[#1a1325]' : 'text-slate-400'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </header>
 
         {/* Page Body */}
         <main className="flex-1 p-5 space-y-5 overflow-y-auto">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">{pageTitle.title}</h1>
-              <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{pageTitle.sub}</p>
-            </div>
-            <div
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${
-                dark ? 'bg-[#12162e] border-white/10 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5 text-violet-400" />
-              <select
-                value={timeframe}
-                onChange={(e) => setTimeframe(e.target.value)}
-                className="bg-transparent focus:outline-none cursor-pointer"
-              >
-                <option value="Last 7 Days" className="text-slate-900">Last 7 Days</option>
-                <option value="Today" className="text-slate-900">Today</option>
-                <option value="All Time" className="text-slate-900">All Time</option>
-              </select>
-            </div>
-          </div>
-
           {activeTab === 'dashboard' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-              <div className="xl:col-span-8">
-                <DashboardHome
-                  dashboard={dashboard}
-                  calls={calls}
-                  orders={orders}
-                  isCallActive={voiceCall.isCallActive}
-                  onStartCall={voiceCall.startCall}
-                  onEndCall={voiceCall.endCall}
-                  onOpenCallDetail={handleOpenCallDetail}
-                  onNavigate={setActiveTab}
-                  dark={dark}
-                />
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight">Welcome back, Vishal! 👋</h1>
+                  <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    Let&apos;s make customer support smarter with Aura ✨
+                  </p>
+                </div>
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${
+                    dark ? 'bg-[#120e24] border-white/10 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5 text-[#f3cb89]" />
+                  <select
+                    value={timeframe}
+                    onChange={(e) => setTimeframe(e.target.value)}
+                    className="bg-transparent focus:outline-none cursor-pointer"
+                  >
+                    <option value="Last 24 Hours" className="text-slate-900">Last 24 Hours</option>
+                    <option value="Last 7 Days" className="text-slate-900">Last 7 Days</option>
+                    <option value="All Time" className="text-slate-900">All Time</option>
+                  </select>
+                </div>
               </div>
-              <div className="xl:col-span-4 space-y-4">
-                <LiveAgentCard
-                  callState={voiceCall.callState}
-                  isCallActive={voiceCall.isCallActive}
-                  callId={voiceCall.callId}
-                  transcript={voiceCall.transcript}
-                  micLevel={voiceCall.micLevel}
-                  vadProb={voiceCall.vadProb}
-                  userSpeaking={voiceCall.userSpeaking}
-                  silenceStage={voiceCall.silenceStage}
-                  microphones={voiceCall.microphones}
-                  selectedMicId={voiceCall.selectedMicId}
-                  onSelectMic={voiceCall.setSelectedMicId}
-                  isTestingMic={voiceCall.isTestingMic}
-                  onToggleMicTest={voiceCall.toggleMicTest}
-                  error={voiceCall.error}
-                  onDismissError={() => voiceCall.setError(null)}
-                  onStartCall={voiceCall.startCall}
-                  onEndCall={voiceCall.endCall}
-                  dark={dark}
-                />
-                <ControlPanel
-                  settings={settings}
-                  voices={voices}
-                  onChange={handleSettingsChange}
-                  onReset={handleResetSettings}
-                  isCallActive={voiceCall.isCallActive}
-                  dark={dark}
-                />
-              </div>
-            </div>
+
+              <DashboardHome
+                dashboard={dashboard}
+                calls={visibleCalls}
+                orders={orders}
+                settings={settings}
+                voices={voices}
+                isCallActive={voiceCall.isCallActive}
+                onSettingsChange={handleSettingsChange}
+                onResetSettings={handleResetSettings}
+                onOpenCallDetail={handleOpenCallDetail}
+                onNavigate={setActiveTab}
+                dark={dark}
+              />
+            </>
           )}
 
           {activeTab === 'live' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-7">
-                <CallWorkspace
-                  callState={voiceCall.callState}
-                  isCallActive={voiceCall.isCallActive}
-                  callId={voiceCall.callId}
-                  transcript={voiceCall.transcript}
-                  toolsUsed={voiceCall.toolsUsed}
-                  handoff={voiceCall.handoff}
-                  lastRecord={voiceCall.lastRecord}
-                  error={voiceCall.error}
-                  onDismissError={() => voiceCall.setError(null)}
-                  userSpeaking={voiceCall.userSpeaking}
-                  silenceStage={voiceCall.silenceStage}
-                  micLevel={voiceCall.micLevel}
-                  vadProb={voiceCall.vadProb}
-                  microphones={voiceCall.microphones}
-                  selectedMicId={voiceCall.selectedMicId}
-                  onSelectMic={voiceCall.setSelectedMicId}
-                  isTestingMic={voiceCall.isTestingMic}
-                  onToggleMicTest={voiceCall.toggleMicTest}
-                  providers={providers}
-                  onStartCall={voiceCall.startCall}
-                  onEndCall={voiceCall.endCall}
-                  onSendTextTurn={voiceCall.sendTextTurn}
-                  dark={dark}
-                />
-              </div>
-              <div className="lg:col-span-5 space-y-5">
-                <ControlPanel
-                  settings={settings}
-                  voices={voices}
-                  onChange={handleSettingsChange}
-                  onReset={handleResetSettings}
-                  isCallActive={voiceCall.isCallActive}
-                  dark={dark}
-                />
-                <TestHelper
-                  orders={orders}
-                  policies={policies}
-                  onResetDemoData={handleResetDemoData}
-                  dark={dark}
-                />
-              </div>
-            </div>
+            <LiveAgentView
+              callState={voiceCall.callState}
+              isCallActive={voiceCall.isCallActive}
+              callId={voiceCall.callId}
+              callSeconds={voiceCall.callSeconds}
+              isMuted={voiceCall.isMuted}
+              onToggleMute={voiceCall.toggleMute}
+              isOnHold={voiceCall.isOnHold}
+              onToggleHold={voiceCall.toggleHold}
+              transcript={voiceCall.transcript}
+              toolsUsed={voiceCall.toolsUsed}
+              verifiedOrder={voiceCall.verifiedOrder}
+              handoff={voiceCall.handoff}
+              lastRecord={voiceCall.lastRecord}
+              error={voiceCall.error}
+              onDismissError={() => voiceCall.setError(null)}
+              userSpeaking={voiceCall.userSpeaking}
+              silenceStage={voiceCall.silenceStage}
+              micLevel={voiceCall.micLevel}
+              vadProb={voiceCall.vadProb}
+              microphones={voiceCall.microphones}
+              selectedMicId={voiceCall.selectedMicId}
+              onSelectMic={voiceCall.setSelectedMicId}
+              isTestingMic={voiceCall.isTestingMic}
+              onToggleMicTest={voiceCall.toggleMicTest}
+              orders={orders}
+              onResetDemoData={handleResetDemoData}
+              onStartCall={voiceCall.startCall}
+              onEndCall={voiceCall.endCall}
+              onSendTextTurn={voiceCall.sendTextTurn}
+              onBackToDashboard={() => setActiveTab('dashboard')}
+              dark={dark}
+            />
           )}
 
           {activeTab === 'history' && (
-            <CallHistory calls={calls} initialSelectedId={selectedCallId} dark={dark} />
+            <CallHistory
+              calls={visibleCalls}
+              orders={orders}
+              initialSelectedId={selectedCallId}
+              dark={dark}
+            />
           )}
 
           {activeTab === 'analytics' && (
             <ManagerDashboard
               dashboard={dashboard}
+              calls={calls}
               n8nConfigured={Boolean(providers?.n8n)}
               onTestN8n={handleTestN8n}
               onResolveFollowUp={handleResolveFollowUp}
@@ -498,26 +492,20 @@ export default function App() {
           )}
 
           {activeTab === 'settings' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-7">
-                <TestHelper
-                  orders={orders}
-                  policies={policies}
-                  onResetDemoData={handleResetDemoData}
-                  dark={dark}
-                />
-              </div>
-              <div className="lg:col-span-5">
-                <ControlPanel
-                  settings={settings}
-                  voices={voices}
-                  onChange={handleSettingsChange}
-                  onReset={handleResetSettings}
-                  isCallActive={voiceCall.isCallActive}
-                  dark={dark}
-                />
-              </div>
-            </div>
+            <SettingsView
+              orders={orders}
+              policies={policies}
+              settings={settings}
+              voices={voices}
+              providers={providers}
+              storageMode={dashboard.storage}
+              isCallActive={voiceCall.isCallActive}
+              onSettingsChange={handleSettingsChange}
+              onResetSettings={handleResetSettings}
+              onResetDemoData={handleResetDemoData}
+              onTestN8n={handleTestN8n}
+              dark={dark}
+            />
           )}
         </main>
       </div>

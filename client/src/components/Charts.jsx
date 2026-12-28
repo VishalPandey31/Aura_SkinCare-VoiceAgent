@@ -1,66 +1,39 @@
 import React from 'react';
 
-export function MiniSparkline({ data = [2, 4, 3, 6, 5, 8, 7], color = '#8b5cf6', id = 'sp' }) {
-  const max = Math.max(1, ...data);
-  const min = Math.min(...data);
-  const span = Math.max(1, max - min);
-  const w = 110;
-  const h = 42;
-
-  const pts = data.map((v, i) => {
-    const x = (i / Math.max(1, data.length - 1)) * w;
-    const y = h - 4 - ((v - min) / span) * (h - 10);
-    return [x, y];
-  });
-
-  const pathD = pts
-    .map((p, idx) => (idx === 0 ? `M ${p[0].toFixed(1)} ${p[1].toFixed(1)}` : `L ${p[0].toFixed(1)} ${p[1].toFixed(1)}`))
-    .join(' ');
-  const areaD = `${pathD} L ${w} ${h} L 0 ${h} Z`;
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-24 h-11 overflow-visible">
-      <defs>
-        <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.45" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={areaD} fill={`url(#grad-${id})`} />
-      <path d={pathD} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export function CallTrendsChart({ calls = [], dark = true }) {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const dayBuckets = days.map((label, idx) => ({ label, idx, total: 0, resolved: 0, unresolved: 0 }));
+  const slots = ['12AM', '6AM', '12PM', '6PM', '12AM'];
+  // Group calls into 5 smooth time buckets (or show clean baseline + real calls)
+  const buckets = [
+    { label: '12AM', total: 0, resolved: 0 },
+    { label: '6AM', total: 0, resolved: 0 },
+    { label: '12PM', total: 0, resolved: 0 },
+    { label: '6PM', total: 0, resolved: 0 },
+    { label: '12AM', total: 0, resolved: 0 }
+  ];
 
   for (const c of calls) {
     const d = c.created_at ? new Date(c.created_at) : new Date();
-    const jsDay = d.getDay(); // 0=Sun..6=Sat
-    const monIdx = jsDay === 0 ? 6 : jsDay - 1;
-    dayBuckets[monIdx].total += 1;
+    const hr = d.getHours();
+    const bIdx = hr < 5 ? 0 : hr < 11 ? 1 : hr < 16 ? 2 : hr < 21 ? 3 : 4;
+    buckets[bIdx].total += 1;
     if (c.resolution_status === 'RESOLVED') {
-      dayBuckets[monIdx].resolved += 1;
-    } else {
-      dayBuckets[monIdx].unresolved += 1;
+      buckets[bIdx].resolved += 1;
     }
   }
 
-  const maxVal = Math.max(5, ...dayBuckets.map((b) => b.total));
-  const W = 520;
-  const H = 185;
-  const padL = 34;
+  const maxVal = Math.max(4, ...buckets.map((b) => b.total));
+  const W = 500;
+  const H = 175;
+  const padL = 32;
   const padR = 16;
-  const padT = 16;
-  const padB = 28;
+  const padT = 22;
+  const padB = 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
   const toPoints = (key) =>
-    dayBuckets.map((b, i) => {
-      const x = padL + (i / 6) * plotW;
+    buckets.map((b, i) => {
+      const x = padL + (i / (buckets.length - 1)) * plotW;
       const y = padT + plotH - (b[key] / maxVal) * plotH;
       return [x, y, b[key]];
     });
@@ -79,20 +52,20 @@ export function CallTrendsChart({ calls = [], dark = true }) {
 
   const totalPts = toPoints('total');
   const resolvedPts = toPoints('resolved');
-  const unresolvedPts = toPoints('unresolved');
-
+  const peakIdx = buckets.reduce((best, b, i) => (b.total >= buckets[best].total ? i : best), 0);
+  const peakPt = totalPts[peakIdx];
   const yTicks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-48 select-none">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-44 select-none">
       <defs>
-        <linearGradient id="trend-total-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+        <linearGradient id="aura-trend-violet" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="trend-res-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#34d399" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#34d399" stopOpacity="0" />
+        <linearGradient id="aura-trend-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f2c98a" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="#f2c98a" stopOpacity="0" />
         </linearGradient>
       </defs>
 
@@ -105,62 +78,68 @@ export function CallTrendsChart({ calls = [], dark = true }) {
               y1={y}
               x2={W - padR}
               y2={y}
-              stroke={dark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)'}
-              strokeDasharray="4 4"
+              stroke={dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'}
+              strokeDasharray="3 4"
             />
-            <text
-              x={padL - 8}
-              y={y + 4}
-              textAnchor="end"
-              fontSize="10"
-              fill={dark ? '#94a3b8' : '#64748b'}
-            >
+            <text x={padL - 8} y={y + 3.5} textAnchor="end" fontSize="9.5" fill={dark ? '#94a3b8' : '#64748b'}>
               {val}
             </text>
           </g>
         );
       })}
 
-      {/* Areas */}
       <path
         d={`${smoothPath(totalPts)} L ${W - padR} ${padT + plotH} L ${padL} ${padT + plotH} Z`}
-        fill="url(#trend-total-fill)"
+        fill="url(#aura-trend-violet)"
       />
       <path
         d={`${smoothPath(resolvedPts)} L ${W - padR} ${padT + plotH} L ${padL} ${padT + plotH} Z`}
-        fill="url(#trend-res-fill)"
+        fill="url(#aura-trend-gold)"
       />
 
-      {/* Lines */}
-      <path d={smoothPath(totalPts)} fill="none" stroke="#38bdf8" strokeWidth="2.4" />
-      <path d={smoothPath(resolvedPts)} fill="none" stroke="#34d399" strokeWidth="2.4" />
-      <path d={smoothPath(unresolvedPts)} fill="none" stroke="#f43f5e" strokeWidth="2" />
+      <path d={smoothPath(totalPts)} fill="none" stroke="#8b5cf6" strokeWidth="2.4" />
+      <path d={smoothPath(resolvedPts)} fill="none" stroke="#f2c98a" strokeWidth="2.2" />
 
-      {/* Dots & X labels */}
-      {dayBuckets.map((b, i) => {
-        const x = padL + (i / 6) * plotW;
+      {/* Peak Highlight Tooltip Pill */}
+      {calls.length > 0 && (
+        <g>
+          <line
+            x1={peakPt[0]}
+            y1={peakPt[1]}
+            x2={peakPt[0]}
+            y2={padT + plotH}
+            stroke="#f2c98a"
+            strokeOpacity="0.35"
+            strokeDasharray="3 3"
+          />
+          <circle cx={peakPt[0]} cy={peakPt[1]} r="4.5" fill="#f2c98a" stroke="#120e24" strokeWidth="2" />
+          <rect x={peakPt[0] - 26} y={Math.max(2, peakPt[1] - 23)} width="52" height="17" rx="6" fill="#231c3f" stroke="rgba(242,201,138,0.4)" />
+          <text
+            x={peakPt[0]}
+            y={Math.max(13, peakPt[1] - 12)}
+            textAnchor="middle"
+            fontSize="9"
+            fontWeight="600"
+            fill="#fde9c9"
+          >
+            {peakPt[2]} calls
+          </text>
+        </g>
+      )}
+
+      {slots.map((lbl, i) => {
+        const x = padL + (i / (slots.length - 1)) * plotW;
         return (
-          <g key={b.label}>
-            <circle cx={totalPts[i][0]} cy={totalPts[i][1]} r="3" fill="#38bdf8" />
-            <circle cx={resolvedPts[i][0]} cy={resolvedPts[i][1]} r="3" fill="#34d399" />
-            <circle cx={unresolvedPts[i][0]} cy={unresolvedPts[i][1]} r="2.5" fill="#f43f5e" />
-            <text
-              x={x}
-              y={H - 6}
-              textAnchor="middle"
-              fontSize="10.5"
-              fill={dark ? '#94a3b8' : '#64748b'}
-            >
-              {b.label}
-            </text>
-          </g>
+          <text key={i} x={x} y={H - 6} textAnchor="middle" fontSize="9.5" fill={dark ? '#94a3b8' : '#64748b'}>
+            {lbl}
+          </text>
         );
       })}
     </svg>
   );
 }
 
-const DONUT_COLORS = ['#38bdf8', '#34d399', '#a855f7', '#f59e0b'];
+const DONUT_COLORS = ['#8b5cf6', '#e8b873', '#38bdf8', '#94a3b8'];
 
 export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true }) {
   const items =
@@ -174,7 +153,7 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
         ];
 
   const sum = items.reduce((a, b) => a + b.count, 0);
-  const r = 46;
+  const r = 44;
   const c = 2 * Math.PI * r;
   let offset = 0;
 
@@ -189,7 +168,7 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
 
   return (
     <div className="flex items-center gap-4">
-      <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+      <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
         <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
           <circle
             cx="60"
@@ -197,7 +176,7 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
             r={r}
             fill="none"
             stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}
-            strokeWidth="14"
+            strokeWidth="15"
           />
           {sum > 0 &&
             items.map((item, idx) => {
@@ -211,22 +190,18 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
                   r={r}
                   fill="none"
                   stroke={DONUT_COLORS[idx % DONUT_COLORS.length]}
-                  strokeWidth="14"
+                  strokeWidth="15"
                   strokeDasharray={`${dash} ${c - dash}`}
                   strokeDashoffset={-offset}
-                  strokeLinecap="butt"
                 />
               );
               offset += dash;
               return seg;
             })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className={`text-lg font-bold leading-none ${dark ? 'text-white' : 'text-slate-900'}`}>
             {totalCalls > 0 ? `${topPct}%` : '0%'}
-          </span>
-          <span className={`text-[10px] mt-1 leading-tight truncate max-w-[74px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-            {totalCalls > 0 ? formatLabel(topItem.intent) : 'No calls'}
           </span>
         </div>
       </div>
@@ -245,13 +220,95 @@ export function IssuesDonutChart({ topReasons = [], totalCalls = 0, dark = true 
                   {formatLabel(item.intent)}
                 </span>
               </div>
-              <span className={`font-semibold tabular-nums ${dark ? 'text-white' : 'text-slate-900'}`}>
-                {pct}%
-              </span>
+              <span className={`font-semibold tabular-nums ${dark ? 'text-white' : 'text-slate-900'}`}>{pct}%</span>
             </div>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+export function ResolutionDonut({ rate = 0, dark = true }) {
+  const r = 46;
+  const c = 2 * Math.PI * r;
+  const dash = (Math.min(100, Math.max(0, rate)) / 100) * c;
+
+  return (
+    <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+        <defs>
+          <linearGradient id="res-ring" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#38bdf8" />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}
+          strokeWidth="14"
+        />
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke="url(#res-ring)"
+          strokeWidth="14"
+          strokeDasharray={`${dash} ${c - dash}`}
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className={`text-2xl font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>{rate}%</span>
+      </div>
+    </div>
+  );
+}
+
+export function IssueDistributionBars({ topReasons = [], totalCalls = 0, dark = true }) {
+  const items =
+    topReasons.length > 0
+      ? topReasons.slice(0, 4)
+      : [
+          { intent: 'ORDER_STATUS', count: 0 },
+          { intent: 'CANCEL_ORDER', count: 0 },
+          { intent: 'RETURN_QUERY', count: 0 },
+          { intent: 'OTHER', count: 0 }
+        ];
+  const sum = Math.max(1, totalCalls);
+
+  const formatLabel = (raw) =>
+    raw
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  return (
+    <div className="grid grid-cols-4 gap-3 items-end h-36 pt-5">
+      {items.map((item) => {
+        const pct = totalCalls > 0 ? Math.round((item.count / sum) * 100) : 0;
+        const barHeight = Math.max(14, pct);
+        return (
+          <div key={item.intent} className="flex flex-col items-center h-full justify-end gap-1.5">
+            <span className={`text-[11px] font-semibold ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
+              {pct}%
+            </span>
+            <div className="w-full max-w-[38px] flex-1 flex items-end">
+              <div
+                className="w-full rounded-t-xl bg-gradient-to-b from-violet-500 via-purple-500 to-[#f2c98a] transition-all duration-500"
+                style={{ height: `${barHeight}%` }}
+              />
+            </div>
+            <span className="text-[10px] text-slate-400 text-center leading-tight line-clamp-2 h-6">
+              {formatLabel(item.intent)}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

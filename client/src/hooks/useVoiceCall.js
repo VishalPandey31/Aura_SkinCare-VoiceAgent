@@ -72,18 +72,22 @@ function base64ToArrayBuffer(base64) {
 }
 
 export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nLog }) {
-  const [callState, setCallState] = useState('Idle'); // Idle | Connecting | Listening | Thinking | Speaking
+  const [callState, setCallState] = useState('Idle'); // Idle | Connecting | Listening | Thinking | Speaking | On Hold
   const [isCallActive, setIsCallActive] = useState(false);
   const [callId, setCallId] = useState(null);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isOnHold, setIsOnHold] = useState(false);
   const [transcript, setTranscript] = useState([]);
   const [toolsUsed, setToolsUsed] = useState([]);
+  const [verifiedOrder, setVerifiedOrder] = useState(null);
   const [handoff, setHandoff] = useState(null);
   const [lastRecord, setLastRecord] = useState(null);
   const [error, setError] = useState(null);
   const [userSpeaking, setUserSpeaking] = useState(false);
-  const [silenceStage, setSilenceStage] = useState(0); // 0=none, 1=checked_in
-  const [micLevel, setMicLevel] = useState(0); // 0..1 genuine mic RMS level
-  const [vadProb, setVadProb] = useState(0); // 0..1 Silero speech probability
+  const [silenceStage, setSilenceStage] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [vadProb, setVadProb] = useState(0);
   const [microphones, setMicrophones] = useState([]);
   const [selectedMicId, setSelectedMicId] = useState('');
   const [isTestingMic, setIsTestingMic] = useState(false);
@@ -97,22 +101,21 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
   const playbackDecodeChainRef = useRef(Promise.resolve());
   const isAriaSpeakingRef = useRef(false);
   const isCallActiveRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const isOnHoldRef = useRef(false);
   const bargeInStreakRef = useRef(0);
   const silenceTimerRef = useRef(null);
   const silenceStageRef = useRef(0);
   const settingsRef = useRef(settings);
 
-  // Mic test refs (before call)
   const testMicStreamRef = useRef(null);
   const testMicRafRef = useRef(null);
   const testMicCtxRef = useRef(null);
 
-  // Ordered chunk reassembly buffer for parallel TTS synthesis
   const currentTurnIdRef = useRef(0);
   const expectedChunkIdxRef = useRef(0);
   const pendingChunksRef = useRef(new Map());
 
-  // Dual-layer Energy-VAD fallback state (in case Silero under-triggers on Bluetooth/quiet mics)
   const sileroSpeakingRef = useRef(false);
   const energyStateRef = useRef({
     active: false,
@@ -122,6 +125,16 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     frames: []
   });
 
+  // Live call duration timer
+  useEffect(() => {
+    if (!isCallActive) return;
+    setCallSeconds(0);
+    const id = setInterval(() => {
+      setCallSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isCallActive]);
+
   const refreshMicrophones = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
@@ -129,7 +142,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
       const inputs = devices.filter((d) => d.kind === 'audioinput');
       setMicrophones(inputs);
     } catch {
-      // ignore if not permitted yet
+      // ignore
     }
   }, []);
 
@@ -216,10 +229,10 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
 
   const scheduleSilenceTimer = useCallback(() => {
     clearSilenceTimer();
-    if (!isCallActiveRef.current || isAriaSpeakingRef.current) return;
+    if (!isCallActiveRef.current || isAriaSpeakingRef.current || isOnHoldRef.current) return;
 
     silenceTimerRef.current = setTimeout(() => {
-      if (!isCallActiveRef.current || isAriaSpeakingRef.current) return;
+      if (!isCallActiveRef.current || isAriaSpeakingRef.current || isOnHoldRef.current) return;
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -245,7 +258,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
 
   const sendAudioSamples = useCallback(
     (audioSamples) => {
-      if (!isCallActiveRef.current) return;
+      if (!isCallActiveRef.current || isMutedRef.current || isOnHoldRef.current) return;
       const rms = computeRms(audioSamples);
       if (rms < 0.0012 || audioSamples.length < 1600) {
         scheduleSilenceTimer();
@@ -299,12 +312,49 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     }
   }, [clearSilenceTimer, stopAllPlayback]);
 
+  const toggleMute = useCallback(() => {
+    const next = !isMutedRef.current;
+    isMutedRef.current = next;
+    setIsMuted(next);
+    if (micStreamRef.current) {
+      micStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !next && !isOnHoldRef.current;
+      });
+    }
+    if (next) {
+      setMicLevel(0);
+      setUserSpeaking(false);
+    }
+  }, []);
+
+  const toggleHold = useCallback(() => {
+    const next = !isOnHoldRef.current;
+    isOnHoldRef.current = next;
+    setIsOnHold(next);
+    if (next) {
+      clearSilenceTimer();
+      stopAllPlayback();
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'interrupt' }));
+      }
+      setCallState('On Hold');
+    } else {
+      setCallState('Listening');
+      scheduleSilenceTimer();
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = !next && !isMutedRef.current;
+      });
+    }
+  }, [clearSilenceTimer, scheduleSilenceTimer, stopAllPlayback]);
+
   const enqueueAudioChunk = useCallback(
     (audioBase64) => {
       playbackDecodeChainRef.current = playbackDecodeChainRef.current
         .then(async () => {
           const ctx = audioCtxRef.current;
-          if (!ctx || !isCallActiveRef.current) return;
+          if (!ctx || !isCallActiveRef.current || isOnHoldRef.current) return;
           if (ctx.state === 'suspended') {
             await ctx.resume();
           }
@@ -312,7 +362,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
           const arrBuf = base64ToArrayBuffer(audioBase64);
           const decoded = await ctx.decodeAudioData(arrBuf);
 
-          if (!isCallActiveRef.current) return;
+          if (!isCallActiveRef.current || isOnHoldRef.current) return;
 
           const src = ctx.createBufferSource();
           src.buffer = decoded;
@@ -329,7 +379,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
             activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== src);
             if (activeSourcesRef.current.length === 0) {
               isAriaSpeakingRef.current = false;
-              if (isCallActiveRef.current) {
+              if (isCallActiveRef.current && !isOnHoldRef.current) {
                 setCallState('Listening');
                 if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
                   wsRef.current.send(JSON.stringify({ type: 'playback_finished' }));
@@ -379,7 +429,11 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     resetEnergyFallback();
     sileroSpeakingRef.current = false;
     isCallActiveRef.current = false;
+    isMutedRef.current = false;
+    isOnHoldRef.current = false;
     setIsCallActive(false);
+    setIsMuted(false);
+    setIsOnHold(false);
     setUserSpeaking(false);
     setMicLevel(0);
     setVadProb(0);
@@ -439,8 +493,13 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     setError(null);
     setTranscript([]);
     setToolsUsed([]);
+    setVerifiedOrder(null);
     setHandoff(null);
     setLastRecord(null);
+    setIsMuted(false);
+    setIsOnHold(false);
+    isMutedRef.current = false;
+    isOnHoldRef.current = false;
     silenceStageRef.current = 0;
     setSilenceStage(0);
     currentTurnIdRef.current = 0;
@@ -484,6 +543,11 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         minSpeechFrames: 2,
         preSpeechPadFrames: 5,
         onFrameProcessed: (probs, frame) => {
+          if (isMutedRef.current || isOnHoldRef.current) {
+            setMicLevel(0);
+            setVadProb(0);
+            return;
+          }
           const rms = computeRms(frame);
           setMicLevel(Math.min(1, rms * 16));
           setVadProb(probs.isSpeech);
@@ -503,7 +567,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
           }
           bargeInStreakRef.current = 0;
 
-          // Native Energy-VAD fallback when Silero doesn't trigger (e.g. Bluetooth/muffled mic)
           if (!sileroSpeakingRef.current && isCallActiveRef.current) {
             const eState = energyStateRef.current;
             const copy = new Float32Array(frame);
@@ -535,7 +598,6 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
               } else {
                 eState.quietFrames = 0;
                 if (eState.frames.length > 350) {
-                  // ~11s safety cap so long turns still flush cleanly
                   const audio = concatFloat32Arrays(eState.frames);
                   resetEnergyFallback();
                   setUserSpeaking(false);
@@ -546,6 +608,7 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
           }
         },
         onSpeechStart: () => {
+          if (isMutedRef.current || isOnHoldRef.current) return;
           sileroSpeakingRef.current = true;
           resetEnergyFallback();
           setUserSpeaking(true);
@@ -601,10 +664,10 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
         if (msg.type === 'call_started') {
           setCallId(msg.callId);
         } else if (msg.type === 'status') {
-          if (!isAriaSpeakingRef.current || msg.status === 'Speaking') {
+          if (!isOnHoldRef.current && (!isAriaSpeakingRef.current || msg.status === 'Speaking')) {
             setCallState(msg.status);
           }
-          if (msg.status === 'Listening' && !isAriaSpeakingRef.current) {
+          if (msg.status === 'Listening' && !isAriaSpeakingRef.current && !isOnHoldRef.current) {
             scheduleSilenceTimer();
           }
         } else if (msg.type === 'transcript_entry') {
@@ -621,7 +684,17 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
               timestamp: new Date().toISOString()
             }
           ]);
+          if (msg.result?.ok && msg.result?.order) {
+            setVerifiedOrder(msg.result.order);
+          }
         } else if (msg.type === 'order_updated' && msg.order) {
+          setVerifiedOrder({
+            order_id: msg.order.orderId,
+            customer: msg.order.customer,
+            item: msg.order.item,
+            status: msg.order.status,
+            notes: msg.order.notes
+          });
           onOrderUpdated?.(msg.order);
         } else if (msg.type === 'human_handoff' && msg.handoff) {
           setHandoff(msg.handoff);
@@ -697,8 +770,14 @@ export function useVoiceCall({ settings, onOrderUpdated, onCallCompleted, onN8nL
     callState,
     isCallActive,
     callId,
+    callSeconds,
+    isMuted,
+    toggleMute,
+    isOnHold,
+    toggleHold,
     transcript,
     toolsUsed,
+    verifiedOrder,
     handoff,
     lastRecord,
     error,
