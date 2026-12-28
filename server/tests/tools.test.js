@@ -25,10 +25,10 @@ resetOrders();
   assert.equal(ctx.customerVerified, false);
 }
 
-// 2. Verify valid order + phone
+// 2. Verify valid order + phone (including noisy STT punctuation like "ORD? 101.")
 {
   const ctx = createCtx();
-  const res = executeAriaTool('get_order_details', { order_id: 'ord 101', phone_last_4: '4321' }, ctx);
+  const res = executeAriaTool('get_order_details', { order_id: 'ORD? 101.', phone_last_4: '4321' }, ctx);
   assert.equal(res.ok, true);
   assert.equal(res.verified, true);
   assert.equal(res.order.customer, 'Priya Sharma');

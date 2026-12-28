@@ -26,7 +26,13 @@ export async function transcribeAudio({ audioBuffer, mimeType = 'audio/wav', lan
   }
 
   const model = process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo';
-  const ext = mimeType.includes('webm') ? 'webm' : mimeType.includes('ogg') ? 'ogg' : 'wav';
+  const ext = mimeType.includes('webm')
+    ? 'webm'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('mp3') || mimeType.includes('mpeg')
+        ? 'mp3'
+        : 'wav';
   const formData = new FormData();
   formData.append('model', model);
   formData.append('response_format', 'json');
@@ -94,34 +100,60 @@ function extractSpeechChunk(buffer, isFirstChunk) {
   return null;
 }
 
-async function runSingleGroqStream({ messages, includeTools, signal, onContentChunk, onFirstToken }) {
-  const model = process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile';
-  const body = {
-    model,
-    messages,
-    temperature: 0.3,
-    max_tokens: 450,
-    stream: true
-  };
+function getCandidateLlmModels() {
+  const primary = process.env.GROQ_LLM_MODEL || 'openai/gpt-oss-120b';
+  const fallbacks = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+  return [primary, ...fallbacks.filter((m) => m !== primary)];
+}
 
-  if (includeTools) {
-    body.tools = ARIA_TOOL_DEFINITIONS;
-    body.tool_choice = 'auto';
+async function runSingleGroqStream({ messages, includeTools, signal, onContentChunk, onFirstToken }) {
+  const candidates = getCandidateLlmModels();
+  let response = null;
+  let lastStatus = 500;
+  let lastErrorText = '';
+
+  for (const model of candidates) {
+    const body = {
+      model,
+      messages,
+      temperature: 0.3,
+      max_tokens: 400,
+      stream: true
+    };
+
+    if (model.startsWith('openai/gpt-oss')) {
+      body.reasoning_effort = 'low';
+    }
+
+    if (includeTools) {
+      body.tools = ARIA_TOOL_DEFINITIONS;
+      body.tool_choice = 'auto';
+    }
+
+    response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body),
+      signal
+    });
+
+    if (response.ok) {
+      break;
+    }
+
+    lastStatus = response.status;
+    lastErrorText = await response.text().catch(() => '');
+    if (response.status !== 429 && response.status !== 404) {
+      throw new Error(`Groq LLM error (${response.status}): ${lastErrorText || response.statusText}`);
+    }
+    response = null;
   }
 
-  const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body),
-    signal
-  });
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Groq LLM error (${response.status}): ${errText || response.statusText}`);
+  if (!response) {
+    throw new Error(`Groq LLM error (${lastStatus}): ${lastErrorText}`);
   }
 
   const reader = response.body.getReader();
@@ -206,7 +238,7 @@ export async function generateAriaTurnStream({
 
   const workingMessages = [
     { role: 'system', content: buildAriaSystemPrompt(settings) },
-    ...history
+    ...history.slice(-12)
   ];
 
   let sentenceBuffer = '';
@@ -353,7 +385,7 @@ export async function generateStructuredCallRecord({ callId, transcript, session
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile',
+        model: process.env.GROQ_LLM_MODEL || 'openai/gpt-oss-120b',
         temperature: 0.1,
         response_format: { type: 'json_object' },
         messages: [

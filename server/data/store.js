@@ -211,17 +211,12 @@ export function getOrders() {
 }
 
 export function normalizeOrderId(raw) {
-  const cleaned = String(raw || '')
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, '-');
-  if (/^\d{3}$/.test(cleaned)) {
-    return `ORD-${cleaned}`;
+  const str = String(raw || '').trim().toUpperCase();
+  const digitsMatch = str.match(/(\d{3})\b/);
+  if (digitsMatch && (str.includes('ORD') || /^\D*\d{3}\D*$/.test(str))) {
+    return `ORD-${digitsMatch[1]}`;
   }
-  if (/^ORD\d{3}$/.test(cleaned)) {
-    return `ORD-${cleaned.slice(3)}`;
-  }
-  return cleaned;
+  return str.replace(/[^A-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 export function findOrderById(orderId) {
