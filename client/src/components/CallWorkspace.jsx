@@ -1,0 +1,329 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  Phone,
+  PhoneOff,
+  Mic,
+  Volume2,
+  Loader2,
+  AlertTriangle,
+  Wrench,
+  UserCheck,
+  Clock,
+  CheckCircle2,
+  X
+} from 'lucide-react';
+
+const STATUS_STYLES = {
+  Idle: { badge: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400', label: 'Ready to Call' },
+  Connecting: { badge: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500', label: 'Connecting...' },
+  Listening: { badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500', label: 'Listening' },
+  Thinking: { badge: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500', label: 'Thinking' },
+  Speaking: { badge: 'bg-aura-100 text-aura-700 border-aura-200', dot: 'bg-aura-600', label: 'Speaking' }
+};
+
+export function CallWorkspace({
+  callState,
+  isCallActive,
+  callId,
+  transcript,
+  toolsUsed,
+  handoff,
+  lastRecord,
+  error,
+  onDismissError,
+  userSpeaking,
+  silenceStage,
+  providers,
+  onStartCall,
+  onEndCall
+}) {
+  const bottomRef = useRef(null);
+  const statusInfo = STATUS_STYLES[callState] || STATUS_STYLES.Idle;
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [transcript, handoff, lastRecord]);
+
+  const missingProviders =
+    providers && (!providers.groq || !providers.sarvam)
+      ? [
+          !providers.groq ? 'GROQ_API_KEY' : null,
+          !providers.sarvam ? 'SARVAM_API_KEY' : null
+        ].filter(Boolean)
+      : [];
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col h-full min-h-[580px]">
+      {/* Header & Call Controls */}
+      <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="relative">
+            {isCallActive && (callState === 'Listening' || callState === 'Speaking') && (
+              <span
+                className={`absolute inset-0 rounded-2xl animate-pulse-ring ${
+                  callState === 'Speaking' ? 'bg-aura-500/30' : 'bg-emerald-500/30'
+                }`}
+              />
+            )}
+            <div
+              className={`relative w-12 h-12 rounded-2xl flex items-center justify-center font-semibold text-lg shadow-sm ${
+                isCallActive ? 'bg-aura-600 text-white' : 'bg-aura-100 text-aura-700'
+              }`}
+            >
+              A
+            </div>
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-lg font-semibold text-slate-900">Aria · Aura Skincare</h2>
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${statusInfo.badge}`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${statusInfo.dot} ${
+                    isCallActive ? 'animate-pulse' : ''
+                  }`}
+                />
+                {statusInfo.label}
+              </span>
+              {callId && (
+                <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                  {callId}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {userSpeaking
+                ? 'Voice detected — speak naturally'
+                : silenceStage === 1 && isCallActive
+                  ? 'Checked in once for silence — call will auto-end if silent'
+                  : 'Hands-free English, Hindi & Hinglish · Interrupt Aria anytime'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {!isCallActive ? (
+            <button
+              type="button"
+              onClick={onStartCall}
+              disabled={callState === 'Connecting'}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition disabled:opacity-60"
+            >
+              {callState === 'Connecting' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Phone className="w-4 h-4" />
+              )}
+              Start Call
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onEndCall}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition"
+            >
+              <PhoneOff className="w-4 h-4" />
+              End Call
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Provider Config / Error Alerts */}
+      {missingProviders.length > 0 && (
+        <div className="mx-5 mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold">Missing API Keys on Server:</span>{' '}
+            {missingProviders.join(', ')}. Add them to your root <code className="font-mono">.env</code> file and
+            restart the server to enable live voice calls.
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="mx-5 mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start justify-between gap-2.5 text-xs text-rose-900">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissError}
+            className="text-rose-500 hover:text-rose-800"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Live Transcript Area */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-50/50">
+        {transcript.length === 0 && !isCallActive && !lastRecord && (
+          <div className="h-full min-h-[280px] flex flex-col items-center justify-center text-center px-6">
+            <div className="w-14 h-14 rounded-2xl bg-aura-100 text-aura-700 flex items-center justify-center mb-3">
+              <Mic className="w-7 h-7" />
+            </div>
+            <h3 className="text-base font-semibold text-slate-900">Click &ldquo;Start Call&rdquo; to speak with Aria</h3>
+            <p className="text-sm text-slate-500 max-w-md mt-1">
+              Ask about Aura Skincare shipping, returns, or an order like <span className="font-mono">ORD-101</span> or{' '}
+              <span className="font-mono">ORD-103</span> in English, Hindi, or Hinglish. No button press needed per turn.
+            </p>
+          </div>
+        )}
+
+        {transcript.map((entry, idx) => {
+          const isAria = entry.role === 'aria';
+          const timeLabel = new Date(entry.timestamp).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+          return (
+            <div key={idx} className={`flex ${isAria ? 'justify-start' : 'justify-end'}`}>
+              <div
+                className={`max-w-[85%] rounded-2xl px-4 py-3 shadow-sm border ${
+                  isAria
+                    ? 'bg-white border-slate-200 text-slate-800 rounded-tl-sm'
+                    : 'bg-slate-900 border-slate-900 text-white rounded-tr-sm'
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1 text-[11px]">
+                  <span className={`font-semibold ${isAria ? 'text-aura-700' : 'text-slate-300'}`}>
+                    {isAria ? 'Aria' : 'Customer'}
+                  </span>
+                  <span className={isAria ? 'text-slate-400' : 'text-slate-400'}>{timeLabel}</span>
+                  {isAria && typeof entry.responseTimeMs === 'number' && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">
+                      <Clock className="w-2.5 h-2.5" />
+                      {(entry.responseTimeMs / 1000).toFixed(2)}s
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm leading-relaxed">{entry.text}</p>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Active thinking indicator */}
+        {isCallActive && callState === 'Thinking' && (
+          <div className="flex justify-start">
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-100 text-xs font-medium text-indigo-700">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Aria is checking &amp; formulating her reply...
+            </div>
+          </div>
+        )}
+
+        {/* Tool Calls Strip */}
+        {toolsUsed.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Wrench className="w-3.5 h-3.5 text-aura-600" />
+              Tools Executed During Call
+            </div>
+            <div className="space-y-1.5">
+              {toolsUsed.map((t, idx) => (
+                <div
+                  key={idx}
+                  className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-mono font-semibold text-slate-900">{t.tool}</span>
+                    <span className="text-slate-500 ml-2 font-mono">{JSON.stringify(t.args)}</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                      t.result?.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {t.result?.ok ? 'Success' : 'Refused / Needs Retry'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Human Handoff Card */}
+        {handoff && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2 shadow-sm">
+            <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm">
+              <UserCheck className="w-4 h-4 text-amber-700" />
+              Human Handoff Triggered (Simulated)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-amber-950">
+              <div>
+                <span className="font-semibold">Customer:</span> {handoff.customer}
+              </div>
+              <div>
+                <span className="font-semibold">Order ID:</span> {handoff.order_id || 'Not specified'}
+              </div>
+              <div className="sm:col-span-2">
+                <span className="font-semibold">Reason:</span> {handoff.reason}
+              </div>
+              <div className="sm:col-span-2">
+                <span className="font-semibold">Summary for Agent:</span> {handoff.summary}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Structured Call Record Card right after call ends */}
+        {!isCallActive && lastRecord && (
+          <div className="bg-white border border-emerald-200 rounded-2xl p-4 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-emerald-800 font-semibold text-sm">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                Call Record Saved ({lastRecord.call_id})
+              </div>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                {lastRecord.resolution_status}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600">{lastRecord.call_summary}</p>
+            <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 rounded-xl p-3 overflow-x-auto">
+              {JSON.stringify(
+                {
+                  call_id: lastRecord.call_id,
+                  customer_intent: lastRecord.customer_intent,
+                  order_id: lastRecord.order_id,
+                  customer_verified: lastRecord.customer_verified,
+                  resolution_status: lastRecord.resolution_status,
+                  tools_used: lastRecord.tools_used,
+                  handed_off_to_human: lastRecord.handed_off_to_human,
+                  language: lastRecord.language,
+                  customer_sentiment: lastRecord.customer_sentiment,
+                  voice_settings: lastRecord.voice_settings,
+                  call_summary: lastRecord.call_summary
+                },
+                null,
+                2
+              )}
+            </pre>
+          </div>
+        )}
+
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Footer Audio Bar */}
+      <div className="px-5 py-3 border-t border-slate-100 bg-white rounded-b-2xl flex items-center justify-between text-xs text-slate-500">
+        <div className="flex items-center gap-2">
+          <Volume2 className="w-3.5 h-3.5 text-slate-400" />
+          <span>Noise-resistant Silero VAD active during call</span>
+        </div>
+        <div>
+          {isCallActive ? (
+            <span className="text-emerald-700 font-medium">Mic Live</span>
+          ) : (
+            <span>Browser Mic + Speaker</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
