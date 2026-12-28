@@ -11,7 +11,8 @@ import {
   Clock,
   CheckCircle2,
   X,
-  Activity
+  Activity,
+  Code2
 } from 'lucide-react';
 
 const STATUS_STYLES = {
@@ -86,6 +87,7 @@ export function CallWorkspace({
   onSendTextTurn
 }) {
   const [fallbackText, setFallbackText] = React.useState('');
+  const [showPostCallJson, setShowPostCallJson] = React.useState(false);
   const bottomRef = useRef(null);
   const statusInfo = STATUS_STYLES[callState] || STATUS_STYLES.Idle;
 
@@ -343,30 +345,60 @@ export function CallWorkspace({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 Call Record Saved ({lastRecord.call_id})
               </div>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
-                {lastRecord.resolution_status}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                  {lastRecord.resolution_status}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPostCallJson((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                >
+                  <Code2 className="w-3 h-3 text-aura-600" />
+                  {showPostCallJson ? 'Hide JSON' : 'View JSON'}
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-slate-600">{lastRecord.call_summary}</p>
-            <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 rounded-xl p-3 overflow-x-auto">
-              {JSON.stringify(
-                {
-                  call_id: lastRecord.call_id,
-                  customer_intent: lastRecord.customer_intent,
-                  order_id: lastRecord.order_id,
-                  customer_verified: lastRecord.customer_verified,
-                  resolution_status: lastRecord.resolution_status,
-                  tools_used: lastRecord.tools_used,
-                  handed_off_to_human: lastRecord.handed_off_to_human,
-                  language: lastRecord.language,
-                  customer_sentiment: lastRecord.customer_sentiment,
-                  voice_settings: lastRecord.voice_settings,
-                  call_summary: lastRecord.call_summary
-                },
-                null,
-                2
-              )}
-            </pre>
+            <p className="text-xs text-slate-700">{lastRecord.call_summary}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-slate-400 block">Intent</span>
+                <span className="font-semibold text-slate-800">{lastRecord.customer_intent}</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-slate-400 block">Order</span>
+                <span className="font-mono font-semibold text-slate-800">{lastRecord.order_id || 'None'}</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-slate-400 block">Language</span>
+                <span className="font-semibold text-slate-800">{lastRecord.language}</span>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-slate-400 block">Sentiment</span>
+                <span className="font-semibold text-slate-800">{lastRecord.customer_sentiment}</span>
+              </div>
+            </div>
+            {showPostCallJson && (
+              <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 rounded-xl p-3 whitespace-pre-wrap break-words">
+                {JSON.stringify(
+                  {
+                    call_id: lastRecord.call_id,
+                    customer_intent: lastRecord.customer_intent,
+                    order_id: lastRecord.order_id,
+                    customer_verified: lastRecord.customer_verified,
+                    resolution_status: lastRecord.resolution_status,
+                    tools_used: lastRecord.tools_used,
+                    handed_off_to_human: lastRecord.handed_off_to_human,
+                    language: lastRecord.language,
+                    customer_sentiment: lastRecord.customer_sentiment,
+                    voice_settings: lastRecord.voice_settings,
+                    call_summary: lastRecord.call_summary
+                  },
+                  null,
+                  2
+                )}
+              </pre>
+            )}
           </div>
         )}
 
