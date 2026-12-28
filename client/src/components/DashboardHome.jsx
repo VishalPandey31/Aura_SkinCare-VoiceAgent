@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { MiniSparkline, CallTrendsChart, IssuesDonutChart } from './Charts';
 import { LotusBlossomAccent } from './AuraArtwork';
+import { downloadCallsPdfReport } from '../utils/exportPdf';
 
 export function DashboardHome({
   dashboard,
@@ -576,14 +577,14 @@ export function DashboardHome({
               View Analytics
             </button>
 
-            <a
-              href="/api/calls/export.csv"
-              download="aura-skincare-calls.csv"
+            <button
+              type="button"
+              onClick={() => downloadCallsPdfReport({ calls, orders, filterLabel: 'All Calls' })}
               className="p-3 rounded-xl bg-gradient-to-br from-rose-800/50 to-pink-950/60 hover:from-rose-700/60 hover:to-pink-900/70 border border-rose-400/25 flex flex-col items-center justify-center gap-1.5 text-xs font-medium transition"
             >
               <FileDown className="w-4 h-4 text-rose-300" />
-              Export Report
-            </a>
+              Export PDF
+            </button>
           </div>
         </div>
       </div>

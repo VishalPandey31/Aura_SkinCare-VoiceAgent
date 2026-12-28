@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { History, Download, Clock, Code2, ShieldCheck, UserCheck } from 'lucide-react';
+import { History, Download, Clock, Code2, ShieldCheck, UserCheck, FileText } from 'lucide-react';
+import { downloadCallsPdfReport } from '../utils/exportPdf';
 
 export function CallHistory({ calls, orders = [], initialSelectedId, dark = true }) {
   const [selectedId, setSelectedId] = useState(initialSelectedId || calls[0]?.call_id || null);
@@ -82,15 +83,31 @@ export function CallHistory({ calls, orders = [], initialSelectedId, dark = true
               <option value="HANDED_OFF">Handed Off</option>
               <option value="UNRESOLVED">Unresolved</option>
             </select>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCallsPdfReport({
+                  calls: filteredCalls,
+                  orders,
+                  filterLabel: statusFilter === 'ALL' ? 'All Calls' : statusFilter
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#f3cb89] to-[#dfad6b] text-[#1a1325] text-xs font-semibold shadow hover:opacity-95 transition"
+              title="Download formatted PDF report"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              PDF
+            </button>
             <a
               href={`/api/calls/export.csv?status=${encodeURIComponent(statusFilter)}`}
               download={`aura-skincare-calls-${statusFilter.toLowerCase()}.csv`}
-              className={`p-2 rounded-xl border transition ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition ${
                 dark ? 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-700'
               }`}
               title="Download filtered calls CSV"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-3.5 h-3.5" />
+              CSV
             </a>
           </div>
         </div>

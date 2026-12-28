@@ -9,9 +9,11 @@ import {
   Send,
   Loader2,
   Download,
-  Check
+  Check,
+  FileText
 } from 'lucide-react';
 import { ResolutionDonut, IssueDistributionBars } from './Charts';
+import { downloadCallsPdfReport } from '../utils/exportPdf';
 
 export function ManagerDashboard({
   dashboard,
@@ -94,6 +96,14 @@ export function ManagerDashboard({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => downloadCallsPdfReport({ calls, filterLabel: `Analytics ${range}` })}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#f3cb89] to-[#dfad6b] text-[#1a1325] transition hover:opacity-95"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Export PDF
+            </button>
             <a
               href="/api/calls/export.csv"
               download="aura-skincare-calls.csv"
