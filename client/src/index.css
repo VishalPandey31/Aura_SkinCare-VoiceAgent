@@ -20,3 +20,19 @@
 .animate-pulse-ring {
   animation: pulseRing 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
+
+/* Dark Glassmorphic Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.5);
+}
